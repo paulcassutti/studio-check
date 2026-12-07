@@ -17,6 +17,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
   <style>
     :root { color-scheme: light; }
+    [hidden] { display: none !important; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #fff; color: #010101; }
     body {
@@ -85,12 +86,14 @@
       function trusted(origin) {
         var host;
         try { host = new URL(origin).hostname; } catch (err) { return false; }
-        return host === 'script.google.com' || host === 'script.googleusercontent.com' || host.endsWith('.script.googleusercontent.com');
+        return host === 'script.google.com' || host === 'script.googleusercontent.com' || /(^|[.-])script\.googleusercontent\.com$/.test(host);
       }
       window.addEventListener('message', function (event) {
         if (!trusted(event.origin)) return;
         if (!event.data || event.data.type !== 'mileage-ready') return;
-        if (event.source !== frame.contentWindow) return;
+        // Apps Script nests the app in extra googleusercontent iframes, so the
+        // ready message comes from a descendant of #app, not #app itself.
+        // The trusted() origin check above is what guards this listener.
         splash.hidden = true;
       });
       frame.hidden = false;
