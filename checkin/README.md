@@ -1,0 +1,138 @@
+# Pro Check-In
+
+Mobile checklist Elizabeth fills out while walking a studio with a new IMAGE Pro. It replaces the Zoho Studio Condition Checklist form.
+
+This is a **new Apps Script project**. Do not paste it into **IMAGE Studios Studio Check + Mileage** (`1NsYxqdlWQfNESsTGkhx5z3Xs2GTeKzPn1i4u2iu6O9m4qILaEEyLsGA_`). Studio Check, Mileage, and IMAGE Tools keep that deployment. Pro Check-In gets its own web app URL so a bad deploy cannot take the other apps down.
+
+Until that URL is pasted into `config.js`, the home screen opens **demo mode**. Demo mode uses sample move-ins, compresses photos, writes captions locally, and builds the PDF preview. It does not call Drive, Zoho, or Gemini.
+
+Home screen, after GitHub Pages publishes this folder:
+
+`https://paulcassutti.github.io/studio-check/checkin/`
+
+Add that page to the iPhone home screen. The icon opens the Apps Script URL directly so the camera is not buried in a frame. In a normal browser tab the page shows the same splash as Studio Check, then the app.
+
+## What a submit does
+
+1. Reuses or creates `{JAX|STJ} Suite {studio} - {LASTNAME}` inside a **Pro Check-In Photos** folder under that location's 03 Operations folder.
+   - STJ parent `1jdsEVt3gVcIwtQg89JCG31o4bZD0wuZS`
+   - JAX parent `1Hxe81DlrYrcDlfNIpINS6sdkHSraFW-n`
+2. Photos are named so they sort by item (`03 Millwork 01.jpg`). The caption is the Drive file description.
+3. Builds a PDF titled **Studio Condition Checklist**, with each item's photos and captions, both signatures, and the names, and saves it in that folder.
+4. Writes a `HYPERLINK` to the PDF in the Pro's column on the onboarding tracker, row **Check-In Checklist**. That row is added at the bottom of the sheet the first time, so the rent formulas are not shifted. If the name and studio do not match one column, or two columns match equally, nothing is written.
+5. Attaches the PDF to the **Deal** and adds a note titled **Pro Check-In** with the folder link. The Contact is used only when the walk started without a Deal id.
+6. Appends a row to the spreadsheet **IMAGE Pro Check-In Log** (created on first submit; its id is stored in `CHECKIN_LOG_SHEET_ID`).
+
+A Pro drops off the upcoming list when that log has their Deal ID, or the Deal already has a **Pro Check-In** note.
+
+## Upcoming cards
+
+Two sources, one card per Deal:
+
+- **Move-in scheduled &lt;date&gt;** — a Zoho Event in the next 14 days (plus yesterday, so a move-in that started this morning is still there) whose appointment type is **Move In Day**. The field API name is detected from the Events picklist and cached. Who_Id is the Contact. What_Id is the Deal.
+- **New tenant** — a Deal whose Stage is the picklist value **Tenant** (matched on `settings/fields`, not guessed from a label in this repo) and that entered Tenant in the last 30 days. Stage history supplies that date. If stage history is unavailable, Modified_Time in the last 30 days is used instead, and only when no check-in is on file. An older Tenant whose deal was edited yesterday is not listed.
+
+If both sources hit the same Deal, the card says **Move-in scheduled** and keeps the event date. Tapping a card prefills the name, JAX or STJ (Jacksonville `2829464000111194001`, St. Johns `2829464000279171001`), the studio number from `Tenant_Onboarding.Studio_Number` where `Tenant_Sale` is that Deal, and **today's** date. All of those stay editable. `104` in Zoho still matches tracker column `104A` when the name matches, and it will not match a different Pro in `104`.
+
+## Tracker layout this was built against
+
+Both sheets are transposed. Column B is the row labels. Each Pro is a column. Frozen rows include **Rented?**, **Studio #**, and **Name**.
+
+- STJ: `1H2Agij4eypcqPYxBqSgxPdI-rIbtwpA4inMDFfngLDg`, tab **MAIN**
+- JAX: `1kbjTA9Ypeo13L7SlVbv92UBtauXyQCH76aFNb4CILNc`, tab **Sheet1**
+
+Studio cells look like `104`, `104A`, `102 (Double)`, `106/107`, and `116 (Triple)`. The directory lists every column with a studio number and a person's name. `Rented?` of 0 or false is skipped. Blank rented is kept, because a second Pro in a suite is often unmarked.
+
+## Deploy the Apps Script
+
+1. Sign in to [script.google.com](https://script.google.com) as **paulcassutti@gmail.com**.
+2. New project. Name it **IMAGE Studios Pro Check-In**.
+3. Enable the **Drive API** advanced service (Services → Drive API). The code uses it so shared-drive folders work. If it is off, file calls fall back to `DriveApp`.
+4. Replace the default `Code.gs` and add these files from `checkin/apps-script/`:
+   - `Code.gs`
+   - `Zoho.gs`
+   - `DrivePhotos.gs`
+   - `Gemini.gs`
+   - `Pdf.gs`
+   - `Tracker.gs`
+   - `Logic.gs`
+   - `Index.html`
+5. `Logic.gs` and `Index.html` are generated from `checkin/logic.js`, `app.js`, and `app.css`. After editing those, run `node checkin/tools/pack.js` and copy the generated files again.
+6. Deploy → New deployment → Web app.
+   - Execute as: **Me** (paulcassutti@gmail.com)
+   - Who has access: **Anyone**
+   The `/exec` link is the access control, same as Studio Check. The page sends `noindex`.
+7. Copy the `/exec` URL into `checkin/config.js`:
+
+```js
+window.CHECKIN_EXEC_URL = "https://script.google.com/macros/s/…/exec";
+```
+
+8. Commit and push `config.js` so GitHub Pages picks it up. Do that when you are ready for Elizabeth to leave demo mode. This pull request leaves the URL empty on purpose.
+
+The script owner's Google account must be able to edit both tracker sheets and both 03 Operations folders.
+
+## Script Properties
+
+Project Settings → Script properties. Never commit these.
+
+| Property | Value |
+| --- | --- |
+| `GEMINI_API_KEY` | Google AI Studio key for photo captions |
+| `ZOHO_CLIENT_ID` | Zoho API client id |
+| `ZOHO_CLIENT_SECRET` | Zoho API client secret |
+| `ZOHO_REFRESH_TOKEN` | Filled by the setup page below |
+| `ZOHO_DC` | `com` |
+| `CHECKIN_LOG_SHEET_ID` | Written automatically on first submit |
+| `CHECKIN_TENANT_STAGE` | Written automatically after the first successful stage lookup |
+| `CHECKIN_MOVEIN_FIELD` | Written automatically after the Events field lookup |
+
+If Gemini or Zoho is missing, the walk still saves to Drive. Captions stay blank for Elizabeth to type. The home screen says **Zoho not connected** and the upcoming list is empty until Zoho works. Submit then says the same on the confirmation screen.
+
+## Gemini key
+
+1. Open [Google AI Studio](https://aistudio.google.com/apikey) as the same Google account, or any account, and create an API key.
+2. Paste it into `GEMINI_API_KEY`.
+3. The script calls `gemini-2.5-flash`, then `gemini-2.0-flash` if that model name is rejected. The prompt asks for one short factual line, such as "2-inch scratch on lower left of cabinet door".
+4. A failure, or no key, leaves the caption empty. The photo upload does not wait on it.
+
+## Zoho client and refresh token
+
+Elizabeth has to approve this once, with the Zoho user that can read Deals, Contacts, Events, and Tenant_Onboarding.
+
+1. Open the [Zoho API Console](https://api-console.zoho.com/) and add a **Server-based** client.
+2. Deploy the web app first. Open `YOUR_EXEC_URL?page=setup`. The page prints the **redirect URI**. Put that exact URL on the Zoho client. No `?app=checkin` and no trailing path.
+3. Copy the client id and secret into `ZOHO_CLIENT_ID` and `ZOHO_CLIENT_SECRET`. Set `ZOHO_DC` to `com`.
+4. Reload `?page=setup` and tap **Authorize Zoho as Elizabeth**. Sign in as Elizabeth and accept the scopes:
+   - `ZohoCRM.modules.ALL`
+   - `ZohoCRM.settings.fields.READ`
+   - `ZohoCRM.settings.ALL`
+   - `ZohoCRM.modules.notes.ALL`
+   - `ZohoCRM.modules.attachments.ALL`
+   - `ZohoCRM.coql.READ`
+5. Zoho sends the browser back to the web app with a `code`. The script exchanges it and stores `ZOHO_REFRESH_TOKEN`. The page does not show the token.
+6. Open `YOUR_EXEC_URL?page=setup&verify=1`. It should print the Deal Stage actual value it will search for (expected: **Tenant**) and the Events field it found for **Move In Day** (expected API name `Tenant_Sales_Appointments`, if that field still has that choice).
+7. If the redirect never reaches the script, copy the `code` query value and run `saveZohoRefreshFromCode('the-code')` in the Apps Script editor. Pass the code only, not the client secret.
+8. `?page=setup&reset=1` forgets the cached stage name so the next verify reads the picklist again.
+
+From the editor, `checkinDoctor()` logs which properties are set and, when Zoho is connected, the stage value. It does not print secrets.
+
+## Phone UI
+
+- Upcoming cards, then **JAX** and **STJ**. An empty week says none are coming up and offers **Start one manually**.
+- Each checklist row has large **No Issues / Issues / N/A** buttons and a progress count. **Issues** outlines the photo button.
+- Photos use the in-app camera when the phone allows it, and a library/camera file picker when the Apps Script frame blocks `getUserMedia`. They are resized to 1600px JPEG on the phone, uploaded with retries, and show Waiting / Uploading / Saved / Retry.
+- Two signature pads on the same phone. A draft is stored in the phone so a refresh keeps the walk.
+- **Preview PDF** shows the checklist before or after submit. The file Elizabeth keeps is the PDF in the Pro's Drive folder.
+
+## Checks you can run without credentials
+
+```bash
+node checkin/logic.test.js
+node checkin/tools/pack.js --check
+node --check checkin/app.js
+```
+
+The logic tests cover studio matching (`104` / `104A` / `102 (Double)` / `106/107`), the Mirabela-versus-Joey case, deduping a move-in event with a Tenant-stage deal, hiding a submitted Deal, folder names (`STJ Suite 102 - EASON`), caption rollup, and the tracker row labels.
+
+Open `checkin/app.html` or the GitHub Pages URL while `config.js` is empty to click through demo mode.

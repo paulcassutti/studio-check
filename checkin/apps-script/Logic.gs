@@ -1,0 +1,619 @@
+/* Shared Pro Check-In rules.
+   Used by the phone UI, the demo, unit tests, and Apps Script (Logic.gs).
+   No network, no DOM, no secrets. */
+var CheckinLogic = (function () {
+  var VERSION = 1;
+
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  var LOCATIONS = {
+    JAX: {
+      code: 'JAX',
+      label: 'Jacksonville',
+      zohoId: '2829464000111194001',
+      zohoName: 'Jacksonville, FL',
+      sheetId: '1kbjTA9Ypeo13L7SlVbv92UBtauXyQCH76aFNb4CILNc',
+      tab: 'Sheet1',
+      parentFolderId: '1Hxe81DlrYrcDlfNIpINS6sdkHSraFW-n'
+    },
+    STJ: {
+      code: 'STJ',
+      label: 'St. Johns',
+      zohoId: '2829464000279171001',
+      zohoName: 'St. Johns, FL',
+      sheetId: '1H2Agij4eypcqPYxBqSgxPdI-rIbtwpA4inMDFfngLDg',
+      tab: 'MAIN',
+      parentFolderId: '1jdsEVt3gVcIwtQg89JCG31o4bZD0wuZS'
+    }
+  };
+
+  /* Titles and parentheticals are the Zoho checklist, word for word. */
+  var ITEMS = [
+    {
+      id: 'doors',
+      n: 1,
+      title: 'STUDIO DOORS & SIDELIGHT GLASS',
+      detail: 'doors operational, no scratches on glass or frame, no stickers or tape left, glass is clean with no streaks, no cracks or other damage',
+      file: 'Studio Doors'
+    },
+    {
+      id: 'lock',
+      n: 2,
+      title: 'DOOR LOCK OPERATIONAL',
+      detail: 'no jamming, lock tumbler clean of major dirt and debris',
+      file: 'Door Lock'
+    },
+    {
+      id: 'millwork',
+      n: 3,
+      title: 'Millwork',
+      detail: 'operational, no color stains on inside or outside of doors, no loose hinges, no deep scratches or damage, no holes drilled for aftermarket handles/pulls',
+      file: 'Millwork'
+    },
+    {
+      id: 'switches',
+      n: 4,
+      title: 'LIGHT SWITCHES',
+      detail: 'operational, no color stains on switch or plate, no broken or missing plates, no paint residue on plates or switches',
+      file: 'Light Switches'
+    },
+    {
+      id: 'outlets',
+      n: 5,
+      title: 'ELECTRICAL OUTLETS',
+      detail: 'operational, no color stains on outlet or plate, no broken or missing plates, no paint residue on plates',
+      file: 'Electrical Outlets'
+    },
+    {
+      id: 'backwash',
+      n: 6,
+      title: 'SHAMPOO BACKWASH STATION',
+      detail: 'operational, no color stains on seat or sink, no excessive wear & tear, no water stains, no missing parts, etc.',
+      file: 'Backwash'
+    },
+    {
+      id: 'mirrors',
+      n: 7,
+      title: 'MIRROR(S)',
+      detail: 'cleaned, no scratches, no stickers, no streaks, no chips or cracks, etc.',
+      file: 'Mirrors'
+    },
+    {
+      id: 'chairs',
+      n: 8,
+      title: 'STYLING CHAIR(S)',
+      detail: 'cleaned, operational, pumps up and down normally, no color stains, no excessive wear/tear',
+      file: 'Styling Chairs'
+    },
+    {
+      id: 'floors',
+      n: 9,
+      title: 'FLOORS & BASEBOARDS',
+      detail: 'swept and mopped, no garbage or leftover items, no deep scratches, no color stains, no excessive wear and tear, etc.',
+      file: 'Floors'
+    },
+    {
+      id: 'walls',
+      n: 10,
+      title: 'WALLS & CEILINGS',
+      detail: 'wiped and clean, no holes larger than 1/8", all patchwork must be done professionally with no scarring or signs of repair visible',
+      file: 'Walls'
+    },
+    {
+      id: 'lights',
+      n: 11,
+      title: 'LIGHT FIXTURES',
+      detail: 'no damage, no burnt out bulbs, all original fixtures accounted for',
+      file: 'Light Fixtures'
+    }
+  ];
+
+  var GENERAL_N = 12;
+  var CHOICES = ['ok', 'issues', 'na'];
+  var CHECKIN_ROW_LABEL = 'Check-In Checklist';
+  var NOTE_TITLE = 'Pro Check-In';
+  var PHOTOS_FOLDER_NAME = 'Pro Check-In Photos';
+  var TENANT_WINDOW_DAYS = 30;
+  var MOVEIN_WINDOW_DAYS = 14;
+  var MOVEIN_LOOKBACK_DAYS = 1;
+
+  function pad2(n) {
+    n = String(n);
+    return n.length < 2 ? '0' + n : n;
+  }
+
+  function clean(s) {
+    return String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  }
+
+  function itemById(id) {
+    for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return ITEMS[i];
+    return null;
+  }
+
+  function fullItemText(item) {
+    return item.title + ' (' + item.detail + ')';
+  }
+
+  /* YYYY-MM-DD from a date-input value, or the America/New_York calendar date of a timestamp. */
+  function isoDateOnly(value) {
+    var s = String(value == null ? '' : value).trim();
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (m && s.length <= 10) return m[1] + '-' + m[2] + '-' + m[3];
+    var d = value instanceof Date ? value : new Date(s);
+    if (isNaN(d.getTime())) return '';
+    try {
+      var fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/New_York',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      });
+      return fmt.format(d);
+    } catch (err) {
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    }
+  }
+
+  function todayIso(now) {
+    return isoDateOnly(now || new Date());
+  }
+
+  function formatPdfDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDateOnly(iso));
+    if (!m) return '';
+    return m[3] + '-' + MONTHS[Number(m[2]) - 1] + '-' + m[1];
+  }
+
+  function formatCardDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDateOnly(iso));
+    if (!m) return '';
+    return Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] + ' ' + m[1];
+  }
+
+  function addDaysIso(iso, days) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDateOnly(iso));
+    if (!m) return '';
+    var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+
+  function locationFromZoho(id, name) {
+    var i;
+    var idStr = String(id || '');
+    var codes = Object.keys(LOCATIONS);
+    for (i = 0; i < codes.length; i++) {
+      if (LOCATIONS[codes[i]].zohoId === idStr) return codes[i];
+    }
+    var n = clean(name).toLowerCase();
+    if (!n) return '';
+    if (n.indexOf('st. johns') !== -1 || n.indexOf('st johns') !== -1 || n === 'stj') return 'STJ';
+    if (n.indexOf('jacksonville') !== -1 || n === 'jax') return 'JAX';
+    return '';
+  }
+
+  function locationByCode(code) {
+    var c = String(code || '').toUpperCase();
+    return LOCATIONS[c] || null;
+  }
+
+  /* "104A" -> { num:'104', suffix:'A' }. "102 (Double)" -> 102, no suffix.
+     A letter counts only when it sits against the number, not a word like Double. */
+  function parseStudio(raw) {
+    var s = clean(raw);
+    if (!s) return null;
+    var m = /(\d+)/.exec(s);
+    if (!m) return null;
+    var num = String(Number(m[1]));
+    var rest = s.slice(m.index + m[1].length);
+    var suffix = '';
+    /* "104A" and "104 A" count. "102 (Double)" does not. */
+    var letter = /^\s?([A-Za-z])(?![A-Za-z])/.exec(rest);
+    if (letter) suffix = letter[1].toUpperCase();
+    return { num: num, suffix: suffix, raw: s };
+  }
+
+  function studiosCompatible(a, b) {
+    var pa = parseStudio(a);
+    var pb = parseStudio(b);
+    if (!pa || !pb) return false;
+    if (pa.num !== pb.num) return false;
+    if (!pa.suffix || !pb.suffix) return true;
+    return pa.suffix === pb.suffix;
+  }
+
+  function studioText(value) {
+    if (value == null || value === '') return '';
+    if (typeof value === 'number' && isFinite(value)) return String(Math.round(value));
+    var s = clean(value);
+    if (/^\d+\.0+$/.test(s)) return String(parseInt(s, 10));
+    return s;
+  }
+
+  function folderStudio(raw) {
+    var p = parseStudio(raw);
+    if (!p) return clean(raw);
+    var slash = /(\d+)\s*\/\s*(\d+)/.exec(String(raw || ''));
+    if (slash && !p.suffix) return String(Number(slash[1])) + '-' + String(Number(slash[2]));
+    return p.num + p.suffix;
+  }
+
+  function nameTokens(value) {
+    return clean(String(value || '').replace(/\([^)]*\)/g, ' '))
+      .toLowerCase()
+      .replace(/[^a-z\s]/g, ' ')
+      .split(' ')
+      .filter(function (t) { return t; });
+  }
+
+  function namesMatch(a, b) {
+    var ta = nameTokens(a);
+    var tb = nameTokens(b);
+    if (!ta.length || !tb.length) return false;
+    if (ta.join(' ') === tb.join(' ')) return true;
+    if (ta.slice().sort().join('|') === tb.slice().sort().join('|')) return true;
+    if (ta[ta.length - 1] !== tb[tb.length - 1]) return false;
+    var small = ta.length <= tb.length ? ta : tb;
+    var big = ta.length <= tb.length ? tb : ta;
+    if (small.length < 2) return false;
+    var set = {};
+    big.forEach(function (t) { set[t] = true; });
+    for (var i = 0; i < small.length; i++) if (!set[small[i]]) return false;
+    return true;
+  }
+
+  function splitName(value) {
+    var cleaned = clean(String(value || '').replace(/\([^)]*\)/g, ' '));
+    var parts = cleaned.split(' ').filter(function (p) { return p; });
+    if (!parts.length) return { first: '', last: '' };
+    if (parts.length === 1) return { first: parts[0], last: '' };
+    return { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] };
+  }
+
+  function lastName(value) {
+    return splitName(value).last;
+  }
+
+  function folderName(location, studio, proName) {
+    var loc = String(location || '').toUpperCase();
+    var last = lastName(proName).toUpperCase();
+    return loc + ' Suite ' + folderStudio(studio) + ' - ' + last;
+  }
+
+  function photoFileName(itemNumber, photoIndex, ext) {
+    var n = Number(itemNumber);
+    var item = null;
+    for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].n === n) item = ITEMS[i];
+    var label = item ? item.file : (n === GENERAL_N ? 'General' : 'Photo');
+    var extension = String(ext || 'jpg').replace(/^\./, '').toLowerCase();
+    return pad2(n) + ' ' + label + ' ' + pad2(photoIndex) + '.' + extension;
+  }
+
+  function isPersonName(value) {
+    var tokens = nameTokens(value);
+    if (!tokens.length) return false;
+    if (/^\$/.test(clean(value))) return false;
+    return true;
+  }
+
+  function isCurrentColumn(col) {
+    if (!col) return false;
+    var rented = clean(col.rented).toLowerCase();
+    if (rented === '0' || rented === 'false' || rented === 'no') return false;
+    if (!parseStudio(col.studio)) return false;
+    if (!isPersonName(col.name)) return false;
+    return true;
+  }
+
+  function studioSortValue(raw) {
+    var p = parseStudio(raw) || { num: '99999', suffix: 'Z', raw: clean(raw) };
+    return [Number(p.num), p.suffix || '', clean(raw).toLowerCase(), clean(raw)];
+  }
+
+  function compareStudio(a, b) {
+    var ka = studioSortValue(a);
+    var kb = studioSortValue(b);
+    for (var i = 0; i < 3; i++) {
+      if (ka[i] < kb[i]) return -1;
+      if (ka[i] > kb[i]) return 1;
+    }
+    return 0;
+  }
+
+  function directoryRows(columns) {
+    var rows = [];
+    (columns || []).forEach(function (col) {
+      if (!isCurrentColumn(col)) return;
+      rows.push({
+        column: col.column,
+        studio: clean(col.studio),
+        name: clean(col.name),
+        pdfUrl: col.pdfUrl || '',
+        folderUrl: col.folderUrl || ''
+      });
+    });
+    rows.sort(function (a, b) {
+      var c = compareStudio(a.studio, b.studio);
+      if (c) return c;
+      return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0;
+    });
+    return rows;
+  }
+
+  function normStudioRaw(raw) {
+    return clean(raw).toLowerCase().replace(/\s+/g, '');
+  }
+
+  function findTrackerColumn(columns, proName, studio) {
+    var hits = [];
+    (columns || []).forEach(function (col) {
+      if (!isPersonName(col.name)) return;
+      if (!namesMatch(proName, col.name)) return;
+      if (!studiosCompatible(studio, col.studio)) return;
+      hits.push(col);
+    });
+    if (!hits.length) return { ok: false, reason: 'none', matches: [] };
+    function rank(col) {
+      var pa = parseStudio(studio);
+      var pb = parseStudio(col.studio);
+      var exactSuffix = pa && pb && pa.suffix === pb.suffix ? 2 : 0;
+      var exactRaw = normStudioRaw(studio) === normStudioRaw(col.studio) ? 4 : 0;
+      return exactRaw + exactSuffix;
+    }
+    if (hits.length === 1) return { ok: true, column: hits[0], matches: hits };
+    hits.sort(function (a, b) { return rank(b) - rank(a); });
+    if (rank(hits[0]) > rank(hits[1])) return { ok: true, column: hits[0], matches: hits };
+    return { ok: false, reason: 'ambiguous', matches: hits };
+  }
+
+  function normLabel(value) {
+    return clean(value).toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function findLabelRow(labels, pattern) {
+    for (var i = 0; i < labels.length; i++) {
+      if (pattern.test(normLabel(labels[i]))) return i;
+    }
+    return -1;
+  }
+
+  /* labels is column B (or whichever column holds row labels), top to bottom.
+     Returns 0-based row indexes. */
+  function trackerLabelRows(labels) {
+    return {
+      studio: findLabelRow(labels, /^studio\s*#?$/),
+      name: findLabelRow(labels, /^name$/),
+      rented: findLabelRow(labels, /^rented\??$/),
+      checkin: findLabelRow(labels, /^check-in checklist$/),
+      anchor: findLabelRow(labels, /pre-move-in checklist/)
+    };
+  }
+
+  function cardLabel(card) {
+    if (card && card.moveInDate) return 'Move-in scheduled ' + formatCardDate(card.moveInDate);
+    return 'New tenant';
+  }
+
+  /* events and tenants are already filtered to the windows the server uses.
+     doneDealIds hides anything whose check-in is on file.
+     Same Deal ID collapses to one card. A scheduled move-in wins the label. */
+  function dedupeUpcoming(events, tenants, doneDealIds) {
+    var done = {};
+    (doneDealIds || []).forEach(function (id) {
+      if (id) done[String(id)] = true;
+    });
+    var map = {};
+    function keyFor(row) {
+      if (row.dealId) return 'deal:' + row.dealId;
+      if (row.contactId) return 'contact:' + row.contactId;
+      return 'name:' + clean(row.name).toLowerCase() + '|' + clean(row.studio);
+    }
+    function blank(row) {
+      return {
+        dealId: row.dealId || '',
+        contactId: row.contactId || '',
+        name: clean(row.name),
+        firstName: row.firstName || '',
+        lastName: row.lastName || '',
+        location: row.location || '',
+        studio: row.studio == null ? '' : String(row.studio),
+        moveInDate: '',
+        eventId: '',
+        source: ''
+      };
+    }
+    function fill(card, row) {
+      if (!card.name && row.name) card.name = clean(row.name);
+      if (!card.contactId && row.contactId) card.contactId = row.contactId;
+      if (!card.dealId && row.dealId) card.dealId = row.dealId;
+      if (!card.location && row.location) card.location = row.location;
+      if (!card.studio && row.studio != null && String(row.studio) !== '') card.studio = String(row.studio);
+      if (!card.firstName && row.firstName) card.firstName = row.firstName;
+      if (!card.lastName && row.lastName) card.lastName = row.lastName;
+    }
+    (events || []).forEach(function (row) {
+      if (row.dealId && done[String(row.dealId)]) return;
+      var key = keyFor(row);
+      if (!map[key]) map[key] = blank(row);
+      fill(map[key], row);
+      map[key].moveInDate = isoDateOnly(row.start || row.moveInDate || '') || map[key].moveInDate;
+      map[key].eventId = row.eventId || map[key].eventId;
+      map[key].source = map[key].source === 'tenant' || map[key].source === 'both' ? 'both' : 'event';
+    });
+    (tenants || []).forEach(function (row) {
+      if (row.dealId && done[String(row.dealId)]) return;
+      var key = keyFor(row);
+      if (!map[key]) map[key] = blank(row);
+      fill(map[key], row);
+      if (map[key].source === 'event' || map[key].source === 'both') map[key].source = 'both';
+      else map[key].source = 'tenant';
+    });
+    var cards = Object.keys(map).map(function (key) {
+      var card = map[key];
+      card.label = cardLabel(card);
+      card.id = card.dealId || card.eventId || key;
+      return card;
+    });
+    cards.sort(function (a, b) {
+      if (a.moveInDate && b.moveInDate && a.moveInDate !== b.moveInDate) return a.moveInDate < b.moveInDate ? -1 : 1;
+      if (a.moveInDate && !b.moveInDate) return -1;
+      if (!a.moveInDate && b.moveInDate) return 1;
+      return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
+    });
+    return cards;
+  }
+
+  /* A Tenant-stage deal is a home-screen card when it entered Tenant within
+     `withinDays` (stage history), or when history is missing and the deal was
+     modified within the window. Already-submitted check-ins are not cards. */
+  function includeTenantDeal(deal, withinDays) {
+    if (!deal) return false;
+    if (deal.done) return false;
+    var days = withinDays || TENANT_WINDOW_DAYS;
+    var since = addDaysIso(deal.today || todayIso(new Date()), -days);
+    if (deal.stageEntered) return isoDateOnly(deal.stageEntered) >= since;
+    if (deal.modified) return isoDateOnly(deal.modified) >= since;
+    return false;
+  }
+
+  function rollupDetails(details, captions, edited) {
+    if (edited) return details == null ? '' : String(details);
+    return (captions || []).map(function (c) { return clean(c); }).filter(function (c) { return c; }).join('\n');
+  }
+
+  function choiceLabel(choice) {
+    if (choice === 'ok') return 'No Issues';
+    if (choice === 'issues') return 'Issues';
+    if (choice === 'na') return 'N/A';
+    return '';
+  }
+
+  function pdfFileName(proName, studio) {
+    var last = lastName(proName).toUpperCase() || 'PRO';
+    var suite = folderStudio(studio) || 'suite';
+    return 'Studio Condition Checklist - ' + last + ' - ' + suite + '.pdf';
+  }
+
+  function blankChecklist(prefill, today) {
+    var name = clean(prefill && prefill.name);
+    var parts = splitName(name);
+    var items = {};
+    ITEMS.forEach(function (item) {
+      items[item.id] = { choice: '', details: '', detailsEdited: false };
+    });
+    return {
+      dealId: (prefill && prefill.dealId) || '',
+      contactId: (prefill && prefill.contactId) || '',
+      eventId: (prefill && prefill.eventId) || '',
+      location: (prefill && prefill.location) || '',
+      studio: prefill && prefill.studio != null ? String(prefill.studio) : '',
+      proName: name,
+      proFirst: (prefill && prefill.firstName) || parts.first,
+      proLast: (prefill && prefill.lastName) || parts.last,
+      proNameEdited: false,
+      moveInDate: today || todayIso(new Date()),
+      notes: '',
+      ownerFirst: 'Elizabeth',
+      ownerLast: 'Cassutti',
+      items: items,
+      sourceLabel: (prefill && prefill.label) || ''
+    };
+  }
+
+  function answeredCount(items) {
+    var n = 0;
+    ITEMS.forEach(function (item) {
+      var row = items && items[item.id];
+      if (row && CHOICES.indexOf(row.choice) !== -1) n++;
+    });
+    return n;
+  }
+
+  function validate(form, extras) {
+    var errors = [];
+    if (!clean(form.proName) && !(clean(form.proFirst) || clean(form.proLast))) errors.push('Add the Pro’s name.');
+    if (!clean(form.studio)) errors.push('Add the studio number.');
+    if (!form.location || !LOCATIONS[form.location]) errors.push('Choose JAX or STJ.');
+    if (!isoDateOnly(form.moveInDate)) errors.push('Add the move-in date.');
+    if (!clean(form.ownerFirst) && !clean(form.ownerLast)) errors.push('Add the owner name.');
+    var missing = ITEMS.filter(function (item) {
+      var row = form.items && form.items[item.id];
+      return !row || CHOICES.indexOf(row.choice) === -1;
+    });
+    if (missing.length) errors.push('Still need a choice on ' + missing.length + (missing.length === 1 ? ' item.' : ' items.'));
+    extras = extras || {};
+    if (!extras.ownerSigned) errors.push('Owner signature is missing.');
+    if (!extras.proSigned) errors.push('Pro signature is missing.');
+    return errors;
+  }
+
+  function extractHyperlink(value) {
+    var s = String(value == null ? '' : value).trim();
+    var quoted = /HYPERLINK\(\s*"([^"]+)"/i.exec(s) || /HYPERLINK\(\s*'([^']+)'/i.exec(s);
+    if (quoted) return quoted[1];
+    if (/^https?:\/\//i.test(s)) return s;
+    return '';
+  }
+
+  function displayName(form) {
+    var full = clean(form.proName);
+    if (full) return full;
+    return clean((form.proFirst || '') + ' ' + (form.proLast || ''));
+  }
+
+  return {
+    VERSION: VERSION,
+    MONTHS: MONTHS,
+    LOCATIONS: LOCATIONS,
+    ITEMS: ITEMS,
+    GENERAL_N: GENERAL_N,
+    CHOICES: CHOICES,
+    CHECKIN_ROW_LABEL: CHECKIN_ROW_LABEL,
+    NOTE_TITLE: NOTE_TITLE,
+    PHOTOS_FOLDER_NAME: PHOTOS_FOLDER_NAME,
+    TENANT_WINDOW_DAYS: TENANT_WINDOW_DAYS,
+    MOVEIN_WINDOW_DAYS: MOVEIN_WINDOW_DAYS,
+    MOVEIN_LOOKBACK_DAYS: MOVEIN_LOOKBACK_DAYS,
+    itemById: itemById,
+    fullItemText: fullItemText,
+    isoDateOnly: isoDateOnly,
+    todayIso: todayIso,
+    formatPdfDate: formatPdfDate,
+    formatCardDate: formatCardDate,
+    addDaysIso: addDaysIso,
+    locationFromZoho: locationFromZoho,
+    locationByCode: locationByCode,
+    parseStudio: parseStudio,
+    studiosCompatible: studiosCompatible,
+    studioText: studioText,
+    folderStudio: folderStudio,
+    nameTokens: nameTokens,
+    namesMatch: namesMatch,
+    splitName: splitName,
+    lastName: lastName,
+    folderName: folderName,
+    photoFileName: photoFileName,
+    isPersonName: isPersonName,
+    isCurrentColumn: isCurrentColumn,
+    compareStudio: compareStudio,
+    directoryRows: directoryRows,
+    findTrackerColumn: findTrackerColumn,
+    normLabel: normLabel,
+    trackerLabelRows: trackerLabelRows,
+    cardLabel: cardLabel,
+    dedupeUpcoming: dedupeUpcoming,
+    includeTenantDeal: includeTenantDeal,
+    rollupDetails: rollupDetails,
+    choiceLabel: choiceLabel,
+    pdfFileName: pdfFileName,
+    blankChecklist: blankChecklist,
+    answeredCount: answeredCount,
+    validate: validate,
+    displayName: displayName,
+    extractHyperlink: extractHyperlink,
+    clean: clean
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLogic;
