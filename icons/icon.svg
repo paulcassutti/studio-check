@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- White field, IMAGE pink #DD1D8A from imagestudios.co style.css (buttons, .DARKPINK). No text. Border inset so it survives the iOS rounded mask. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#FFFFFF"/>
+  <rect x="54" y="54" width="404" height="404" rx="92" fill="none" stroke="#DD1D8A" stroke-width="28"/>
+  <path d="M164 268 L230 334 L352 188" fill="none" stroke="#DD1D8A" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
