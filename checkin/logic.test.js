@@ -405,4 +405,57 @@ var named = L.dedupeUpcoming([], [
 assert.strictEqual(named.length, 1);
 assert.strictEqual(named[0].name, 'Kam Cooley');
 
+var moveLabels2 = ['', 'Move-In Date', 'Move-Out Date', 'Check-In Checklist', 'Move-Out Checklist'];
+var moveRows = L.trackerLabelRows(moveLabels2);
+assert.strictEqual(moveRows.moveIn, 1);
+assert.strictEqual(moveRows.moveOutDate, 2);
+assert.strictEqual(moveRows.checkin, 3);
+assert.strictEqual(moveRows.moveOut, 4);
+assert.strictEqual(L.formerSuiteName('104A'), 'Suite 104A');
+assert.strictEqual(L.formerSuiteName('102 (Double)'), 'Suite 102');
+
+var hairOut = L.blankChecklist({ name: 'Sam Rivera', studio: '108', location: 'STJ', proType: 'hair' }, '2026-12-01');
+hairOut.equipment = L.defaultEquipment('hair', 'STJ');
+var issued = L.issuedEquipment(hairOut, [{
+  kind: 'equipment',
+  date: '2027-01-02',
+  changes: [{ itemId: 'heater', action: 'issued', reason: 'Suite runs cold' }]
+}]);
+assert.ok(issued.some(function (item) { return item.id === 'chair'; }));
+assert.ok(issued.some(function (item) { return item.id === 'heater'; }));
+assert.ok(!issued.some(function (item) { return item.id === 'cart'; }));
+
+var out = L.blankMoveOut({ name: 'Sam Rivera', studio: '108', location: 'STJ' }, '2026-12-08');
+out.issued = issued;
+L.markAreasGood(out);
+issued.forEach(function (item) { out.returns[item.id] = 'returned-good'; });
+out.keys = 'hand';
+var photoCounts = {};
+assert.deepStrictEqual(L.validateMoveOut(out, { ownerSigned: true, proSigned: true, photos: photoCounts }), []);
+assert.strictEqual(L.moveOutSummaryLine(out), 'No damage found');
+
+out.areas.floors = 'damaged';
+var needPhoto = L.validateMoveOut(out, { ownerSigned: true, proSigned: true, photos: photoCounts });
+assert.ok(needPhoto.some(function (line) { return line.indexOf('FLOORS') !== -1; }));
+photoCounts.floors = 1;
+assert.ok(!L.validateMoveOut(out, { ownerSigned: true, proSigned: true, photos: photoCounts }).some(function (line) { return line.indexOf('FLOORS') !== -1; }));
+assert.strictEqual(L.moveOutSummaryLine(out), '1 issue found');
+
+out.returns.heater = 'missing';
+var needEquip = L.validateMoveOut(out, { ownerSigned: true, proSigned: true, photos: photoCounts });
+assert.ok(needEquip.some(function (line) { return line.indexOf('Space heater') !== -1; }));
+photoCounts['equip:heater'] = 1;
+assert.strictEqual(L.moveOutIssueCount(out), 2);
+
+var unsigned = L.validateMoveOut(out, { ownerSigned: true, proSigned: false, photos: photoCounts });
+assert.ok(unsigned.some(function (line) { return /PRO did not provide signature/.test(line); }));
+out.noProSignature = true;
+out.noProReason = 'Left key, moved out without walkthrough';
+assert.deepStrictEqual(L.validateMoveOut(out, { ownerSigned: true, proSigned: false, photos: photoCounts }), []);
+assert.strictEqual(L.NO_SIG_LINE, 'PRO DID NOT PROVIDE SIGNATURE');
+assert.strictEqual(L.moveOutNoteTitle('2026-12-08'), 'Pro Move-Out 08-Dec-2026');
+assert.strictEqual(L.linkDecision('', 'https://drive.google.com/a'), 'write');
+assert.strictEqual(L.linkDecision('https://drive.google.com/a', 'https://drive.google.com/a'), 'same');
+assert.strictEqual(L.linkDecision('https://drive.google.com/old', 'https://drive.google.com/a'), 'conflict');
+
 console.log('logic.test.js: ' + 'ok');

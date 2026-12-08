@@ -126,6 +126,33 @@ var CheckinLogic = (function () {
     { id: 'esthetician', label: 'Esthetician/Other' }
   ];
   var PHOTOS_FOLDER_NAME = 'Pro Check-In Photos';
+  var FORMER_PROS_FOLDER = 'Former Pros';
+  var MOVEOUT_DATE_LABEL = 'Move-Out Date';
+  var MOVEOUT_ROW_LABEL = 'Move-Out Checklist';
+  var MOVEOUT_NOTE = 'Pro Move-Out';
+  var NO_SIG_LINE = 'PRO DID NOT PROVIDE SIGNATURE';
+  var MOVEOUT_CONDITIONS = [
+    { id: 'good', label: 'Good' },
+    { id: 'clean', label: 'Needs cleaning' },
+    { id: 'damaged', label: 'Damaged' },
+    { id: 'missing', label: 'Missing' }
+  ];
+  var EQUIPMENT_RETURN = [
+    { id: 'returned-good', label: 'Returned – good' },
+    { id: 'returned-damaged', label: 'Returned – damaged' },
+    { id: 'missing', label: 'Missing' },
+    { id: 'pro-removed', label: 'Pro removed (theirs)' }
+  ];
+  var KEY_STATUSES = [
+    { id: 'hand', label: 'Returned in hand' },
+    { id: 'suite', label: 'Left in suite (e.g. drawer)' },
+    { id: 'not', label: 'Not returned' }
+  ];
+  var NO_SIG_REASONS = [
+    'Left key, moved out without walkthrough',
+    'Not present',
+    'Declined to sign'
+  ];
   var TENANT_WINDOW_DAYS = 30;
   var MOVEIN_WINDOW_DAYS = 14;
   var MOVEIN_LOOKBACK_DAYS = 1;
@@ -347,7 +374,10 @@ var CheckinLogic = (function () {
         pdfUrl: col.pdfUrl || '',
         folderUrl: col.folderUrl || '',
         dealId: col.dealId || '',
-        contactId: col.contactId || ''
+        contactId: col.contactId || '',
+        movedOut: !!col.movedOut,
+        moveOutDate: col.moveOutDate || '',
+        moveOutPdfUrl: col.moveOutPdfUrl || ''
       });
     });
     rows.sort(function (a, b) {
@@ -404,6 +434,8 @@ var CheckinLogic = (function () {
       rented: findLabelRow(labels, /^rented\??$/),
       checkin: findLabelRow(labels, /^check-in checklist$/),
       moveIn: findLabelRow(labels, /^move-?in date$/),
+      moveOutDate: findLabelRow(labels, /^move-?out date$/),
+      moveOut: findLabelRow(labels, /^move-?out checklist$/),
       anchor: findLabelRow(labels, /pre-move-in checklist/)
     };
   }
@@ -865,6 +897,145 @@ var CheckinLogic = (function () {
     return !existingFile;
   }
 
+  function optionLabel(list, id) {
+    var found = '';
+    (list || []).forEach(function (item) { if (item.id === id) found = item.label; });
+    return found;
+  }
+
+  function conditionLabel(id) { return optionLabel(MOVEOUT_CONDITIONS, id); }
+  function returnLabel(id) { return optionLabel(EQUIPMENT_RETURN, id); }
+  function keyLabel(id) { return optionLabel(KEY_STATUSES, id); }
+
+  function returnNeedsPhoto(status) {
+    return status === 'returned-damaged' || status === 'missing';
+  }
+
+  function issuedEquipment(form, updates) {
+    return currentEquipment(form || {}, updates || []).filter(function (line) {
+      return line.provided;
+    }).map(function (line) {
+      return { id: line.id, label: line.label, custom: !!line.custom };
+    });
+  }
+
+  function blankMoveOut(row, today) {
+    row = row || {};
+    return {
+      date: isoDateOnly(today) || '',
+      location: row.location || '',
+      studio: row.studio || '',
+      name: row.name || '',
+      dealId: row.dealId || '',
+      contactId: row.contactId || '',
+      areas: {},
+      issued: [],
+      returns: {},
+      otherItems: [],
+      keys: '',
+      notes: '',
+      noProSignature: false,
+      noProReason: '',
+      ownerFirst: 'Elizabeth',
+      ownerLast: 'Cassutti'
+    };
+  }
+
+  function markAreasGood(moveout) {
+    moveout = moveout || {};
+    if (!moveout.areas) moveout.areas = {};
+    ITEMS.forEach(function (item) { moveout.areas[item.id] = 'good'; });
+    return moveout;
+  }
+
+  function moveOutIssueCount(moveout) {
+    moveout = moveout || {};
+    var n = 0;
+    ITEMS.forEach(function (item) {
+      var condition = moveout.areas && moveout.areas[item.id];
+      if (condition && condition !== 'good') n++;
+    });
+    (moveout.issued || []).forEach(function (item) {
+      var status = moveout.returns && moveout.returns[item.id];
+      if (returnNeedsPhoto(status)) n++;
+    });
+    (moveout.otherItems || []).forEach(function (item) {
+      if (clean(item.label) && returnNeedsPhoto(item.status)) n++;
+    });
+    return n;
+  }
+
+  function moveOutSummaryLine(moveout) {
+    var n = moveOutIssueCount(moveout);
+    if (!n) return 'No damage found';
+    return n + (n === 1 ? ' issue found' : ' issues found');
+  }
+
+  function validateMoveOut(moveout, extras) {
+    moveout = moveout || {};
+    extras = extras || {};
+    var photos = extras.photos || {};
+    var errors = [];
+    if (!isoDateOnly(moveout.date)) errors.push('Add the move-out date.');
+    if (!clean(moveout.name)) errors.push('Choose a Pro.');
+    ITEMS.forEach(function (item) {
+      var condition = moveout.areas && moveout.areas[item.id];
+      if (!conditionLabel(condition)) {
+        errors.push('Choose a condition for ' + item.title + '.');
+        return;
+      }
+      if (condition !== 'good' && !(photos[item.id] > 0)) errors.push('Add a photo of ' + item.title + '.');
+    });
+    (moveout.issued || []).forEach(function (item) {
+      var status = moveout.returns && moveout.returns[item.id];
+      if (!returnLabel(status)) {
+        errors.push('Choose a status for ' + item.label + '.');
+        return;
+      }
+      if (returnNeedsPhoto(status) && !(photos['equip:' + item.id] > 0)) errors.push('Add a photo of ' + item.label + '.');
+    });
+    (moveout.otherItems || []).forEach(function (item) {
+      var label = clean(item && item.label);
+      if (!label) return;
+      if (!returnLabel(item.status)) errors.push('Choose a status for ' + label + '.');
+      else if (returnNeedsPhoto(item.status) && !(photos['equip:' + item.id] > 0)) errors.push('Add a photo of ' + label + '.');
+    });
+    if (!keyLabel(moveout.keys)) errors.push('Say what happened to the keys.');
+    if (!extras.ownerSigned) errors.push('Elizabeth’s signature is required.');
+    if (!moveout.noProSignature && !extras.proSigned) {
+      errors.push('The Pro needs to sign, or check PRO did not provide signature.');
+    }
+    return errors;
+  }
+
+  function moveOutPdfName(proName, studio) {
+    var last = lastName(proName).toUpperCase() || 'PRO';
+    var suite = folderStudio(studio) || 'suite';
+    return 'Move-Out Checklist - ' + last + ' - ' + suite + '.pdf';
+  }
+
+  function moveOutPhotoName(isoDate, itemId, index) {
+    var item = itemById(itemId);
+    var label = item ? item.file : (String(itemId || 'photo').indexOf('equip:') === 0 ? 'Equipment' : '360');
+    return 'Move-Out ' + isoDateOnly(isoDate) + ' ' + label + ' ' + pad2(index) + '.jpg';
+  }
+
+  function moveOutNoteTitle(isoDate) {
+    return MOVEOUT_NOTE + ' ' + formatPdfDate(isoDateOnly(isoDate));
+  }
+
+  function formerSuiteName(studio) {
+    return 'Suite ' + (folderStudio(studio) || clean(studio) || '?');
+  }
+
+  function linkDecision(existing, wanted) {
+    var have = extractHyperlink(existing) || (/^https?:\/\//i.test(clean(existing)) ? clean(existing) : '');
+    var want = clean(wanted);
+    if (!want) return 'skip';
+    if (!have) return 'write';
+    return have === want ? 'same' : 'conflict';
+  }
+
   function displayName(form) {
     var full = clean(form.proName);
     if (full) return full;
@@ -884,6 +1055,15 @@ var CheckinLogic = (function () {
     EQUIPMENT: EQUIPMENT,
     PRO_TYPES: PRO_TYPES,
     PHOTOS_FOLDER_NAME: PHOTOS_FOLDER_NAME,
+    FORMER_PROS_FOLDER: FORMER_PROS_FOLDER,
+    MOVEOUT_DATE_LABEL: MOVEOUT_DATE_LABEL,
+    MOVEOUT_ROW_LABEL: MOVEOUT_ROW_LABEL,
+    MOVEOUT_NOTE: MOVEOUT_NOTE,
+    NO_SIG_LINE: NO_SIG_LINE,
+    MOVEOUT_CONDITIONS: MOVEOUT_CONDITIONS,
+    EQUIPMENT_RETURN: EQUIPMENT_RETURN,
+    KEY_STATUSES: KEY_STATUSES,
+    NO_SIG_REASONS: NO_SIG_REASONS,
     TENANT_WINDOW_DAYS: TENANT_WINDOW_DAYS,
     MOVEIN_WINDOW_DAYS: MOVEIN_WINDOW_DAYS,
     MOVEIN_LOOKBACK_DAYS: MOVEIN_LOOKBACK_DAYS,
@@ -949,6 +1129,21 @@ var CheckinLogic = (function () {
     formatUsDate: formatUsDate,
     equipmentChangeSentence: equipmentChangeSentence,
     equipmentChangeLabel: equipmentChangeLabel,
+    conditionLabel: conditionLabel,
+    returnLabel: returnLabel,
+    keyLabel: keyLabel,
+    returnNeedsPhoto: returnNeedsPhoto,
+    issuedEquipment: issuedEquipment,
+    blankMoveOut: blankMoveOut,
+    markAreasGood: markAreasGood,
+    moveOutIssueCount: moveOutIssueCount,
+    moveOutSummaryLine: moveOutSummaryLine,
+    validateMoveOut: validateMoveOut,
+    moveOutPdfName: moveOutPdfName,
+    moveOutPhotoName: moveOutPhotoName,
+    moveOutNoteTitle: moveOutNoteTitle,
+    formerSuiteName: formerSuiteName,
+    linkDecision: linkDecision,
     displayName: displayName,
     extractHyperlink: extractHyperlink,
     clean: clean

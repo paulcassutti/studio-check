@@ -45,6 +45,27 @@ Each update is a row on the **Updates** tab of IMAGE Pro Check-In Log, keyed by 
 
 Saving an update rebuilds the PDF as the original checklist plus an **Updates** section. The previous PDF is renamed `… (original YYYY-MM-DD).pdf`. The new file keeps the usual checklist name. The tracker HYPERLINK is pointed at that file. The PDF is attached to the Deal, with a note titled **Pro Check-In Update 08-Dec-2026**.
 
+## Move-out
+
+From **Completed Suite Check-In Forms**, open a location, then a Pro. That screen has **View move-in PDF** (the latest file, including updates), **Add update**, and **Move out**. After a move-out is filed, the Pro shows a **Moved out &lt;date&gt;** badge and **View move-out PDF** in place of Move out.
+
+Move out is the same phone-sized checklist. Every area from the move-in (doors, lock, millwork, switches, outlets, backwash, mirrors, chairs, floors, walls and ceilings, light fixtures) gets **Good**, **Needs cleaning**, **Damaged**, or **Missing**. A photo with a caption is required when it is not Good. Move-in photos for that area show as small thumbnails. **Everything in good condition** marks every area Good and still leaves room for photos. A few **360 of the suite** shots are encouraged and optional.
+
+Equipment is whatever is currently issued: the move-in list plus later equipment changes. Each item is **Returned – good**, **Returned – damaged**, **Missing**, or **Pro removed (theirs)**. Damaged or missing needs a photo. Other items can be added. Keys are **Returned in hand**, **Left in suite (e.g. drawer)**, or **Not returned**. The move-out date defaults to today.
+
+Elizabeth’s signature is required. The Pro either signs, or **PRO did not provide signature** is checked. One of those two is required. Checking the box hides the Pro’s pad. Reason chips are “Left key, moved out without walkthrough”, “Not present”, and “Declined to sign”, plus free text. On the PDF that signature spot is the bold line **PRO DID NOT PROVIDE SIGNATURE**, with the reason in small type under it.
+
+The PDF is titled **Move-Out Checklist**. Where both a move-in photo and a move-out photo exist, they sit side by side. It includes the equipment table, the keys line, the signatures, and a summary: **No damage found** or **N issues found**.
+
+Filing, without changing the Deal stage:
+
+1. The PDF and photos go in the Pro’s existing Drive folder.
+2. The PDF is attached to the Deal, with a note titled **Pro Move-Out &lt;date&gt;** and the folder link.
+3. The onboarding tracker gets a **Move-Out Date** row immediately after **Move-In Date**, and a **Move-Out Checklist** link row immediately after **Check-In Checklist**, if those labels are missing. A blank cell is filled. A matching value is left alone. A different value is not overwritten. The confirmation screen shows the warning, and the log records it.
+4. IMAGE Pro Check-In Log gets a row with type **move-out**.
+
+The Pro’s folder is then moved to **Pro Check-In Photos / Former Pros / Suite {number} /**, keeping its name (`Suite 104`, `Suite 104A`, and so on). Creating that folder works for a Contributor. Moving an existing folder on the shared drive does not: **paulcassutti@gmail.com is only a Contributor, and Content manager access is required** for the move. If Drive refuses, the PDF, photos, Zoho note, tracker cells, and log row are still saved, the screen says **Saved. Couldn't move folder to Former Pros (needs Content manager access)**, and the log’s `folderMove` column records that.
+
 ## Upcoming cards
 
 Two sources, one card per Deal:

@@ -468,7 +468,7 @@ function noteDoneIds_(ids) {
   return found;
 }
 
-function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl, noteTitle, equipmentSummary) {
+function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl, noteTitle, equipmentSummary, extra) {
   if (!zohoConfigured_()) return { ok: false, connected: false, notice: 'Zoho not connected' };
   var module = dealId ? 'Deals' : (contactId ? 'Contacts' : '');
   var id = dealId || contactId;
@@ -476,7 +476,7 @@ function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl, noteT
   var label = module === 'Deals' ? 'Deal' : 'Contact';
   try {
     zohoAttach_(module, id, pdfBlob);
-    zohoNote_(module, id, folderUrl, pdfUrl, noteTitle, equipmentSummary);
+    zohoNote_(module, id, folderUrl, pdfUrl, noteTitle, equipmentSummary, extra);
     return { ok: true, connected: true, record: label, id: String(id) };
   } catch (err) {
     return { ok: false, connected: true, record: label, notice: publicError_(err) };
@@ -498,10 +498,11 @@ function zohoAttach_(module, id, blob) {
   });
 }
 
-function zohoNote_(module, id, folderUrl, pdfUrl, noteTitle, equipmentSummary) {
+function zohoNote_(module, id, folderUrl, pdfUrl, noteTitle, equipmentSummary, extra) {
   var title = noteTitle || CheckinLogic.NOTE_TITLE;
   var content = title + '\nFolder: ' + (folderUrl || '') + '\nPDF: ' + (pdfUrl || '');
   if (equipmentSummary) content += '\nEquipment: ' + equipmentSummary;
+  if (extra) content += '\n' + extra;
   var body = { Note_Title: title, Note_Content: content };
   try {
     zohoFetch_('/crm/v6/' + module + '/' + id + '/Notes', {

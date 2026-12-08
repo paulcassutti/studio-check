@@ -222,6 +222,53 @@ function writeJsonNamed_(folderId, name, obj) {
   return created.id;
 }
 
+function thumbDataUrl_(fileId) {
+  if (!fileId) return '';
+  try {
+    var res = UrlFetchApp.fetch('https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w240', {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() !== 200) return '';
+    var blob = res.getBlob();
+    var bytes = blob.getBytes();
+    if (!bytes || bytes.length > 120000) return '';
+    var mime = blob.getContentType() || 'image/jpeg';
+    return 'data:' + mime + ';base64,' + Utilities.base64Encode(bytes);
+  } catch (err) {
+    return '';
+  }
+}
+
+/* Contributor on a shared drive can add files but cannot move them.
+   Content manager (or Manager) is required for this move. */
+function moveToFormerPros_(location, folderId, studio) {
+  var spec = CheckinLogic.locationByCode(location);
+  if (!spec || !folderId) return { moved: false, warning: formerProsWarning_() };
+  var photos = findOrCreateFolder_(spec.parentFolderId, CheckinLogic.PHOTOS_FOLDER_NAME);
+  var former = findOrCreateFolder_(photos.id, CheckinLogic.FORMER_PROS_FOLDER);
+  var suite = findOrCreateFolder_(former.id, CheckinLogic.formerSuiteName(studio));
+  var path = CheckinLogic.PHOTOS_FOLDER_NAME + '/' + CheckinLogic.FORMER_PROS_FOLDER + '/' + suite.name;
+  if (driveAdvanced_()) {
+    var meta = Drive.Files.get(folderId, { supportsAllDrives: true, fields: 'id,parents' });
+    var parents = meta.parents || [];
+    if (parents.indexOf(suite.id) !== -1) return { moved: true, path: path };
+    Drive.Files.update({}, folderId, null, {
+      addParents: suite.id,
+      removeParents: parents.join(','),
+      supportsAllDrives: true,
+      fields: 'id,parents'
+    });
+  } else {
+    DriveApp.getFolderById(folderId).moveTo(DriveApp.getFolderById(suite.id));
+  }
+  return { moved: true, path: path };
+}
+
+function formerProsWarning_() {
+  return "Saved. Couldn't move folder to Former Pros (needs Content manager access)";
+}
+
 function archiveCanonicalPdf_(folderId, canonicalName, isoDate) {
   var existing = findNamed_(folderId, canonicalName);
   if (!existing) return '';

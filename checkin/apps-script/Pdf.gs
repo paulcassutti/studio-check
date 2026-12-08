@@ -205,6 +205,135 @@ function fitImage_(img, maxW) {
   }
 }
 
+function buildMoveOutPdf_(moveout, photos, moveInPhotos, ownerBlob, proBlob) {
+  moveout = moveout || {};
+  var name = moveout.name || '';
+  var title = CheckinLogic.moveOutPdfName(name, moveout.studio).replace(/\.pdf$/i, '');
+  var doc = DocumentApp.create(title);
+  try {
+    var body = doc.getBody();
+    body.clear();
+    body.setMarginTop(54);
+    body.setMarginBottom(48);
+    body.setMarginLeft(54);
+    body.setMarginRight(54);
+    var header = doc.addHeader();
+    var headerText = header.appendParagraph('Move-Out Checklist');
+    headerText.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    headerText.setBold(true);
+    headerText.setFontSize(16);
+    fieldLine_(body, 'Studio Number', CheckinLogic.studioText(moveout.studio));
+    fieldLine_(body, 'IMAGE Pro Name', name);
+    fieldLine_(body, 'Move-Out Date', CheckinLogic.formatPdfDate(moveout.date));
+    var summary = body.appendParagraph(CheckinLogic.moveOutSummaryLine(moveout));
+    summary.setBold(true);
+    summary.setFontSize(13);
+    summary.setSpacingBefore(8);
+
+    var overview = (photos || []).filter(function (photo) { return photo.itemId === 'overview'; });
+    var walk = body.appendParagraph('360 of the suite');
+    walk.setBold(true);
+    walk.setSpacingBefore(14);
+    if (!overview.length) body.appendParagraph('None');
+    overview.forEach(function (photo) { appendPhoto_(body, photo); });
+
+    CheckinLogic.ITEMS.forEach(function (item) {
+      var head = body.appendParagraph(item.title);
+      head.setBold(true);
+      head.setFontSize(12);
+      head.setSpacingBefore(12);
+      var condition = body.appendParagraph(CheckinLogic.conditionLabel(moveout.areas && moveout.areas[item.id]) || ' ');
+      condition.setBold(true);
+      var prior = (moveInPhotos || []).filter(function (photo) { return photo.itemId === item.id; });
+      var current = (photos || []).filter(function (photo) { return photo.itemId === item.id; });
+      if (prior.length && current.length) appendSideBySide_(body, prior[0], current);
+      else {
+        prior.forEach(function (photo) { appendPhoto_(body, photo); });
+        current.forEach(function (photo) { appendPhoto_(body, photo); });
+      }
+    });
+
+    var equipHead = body.appendParagraph('Equipment');
+    equipHead.setBold(true);
+    equipHead.setSpacingBefore(14);
+    var rows = [['Item', 'Status']];
+    (moveout.issued || []).forEach(function (item) {
+      rows.push([item.label, CheckinLogic.returnLabel(moveout.returns && moveout.returns[item.id]) || '']);
+    });
+    (moveout.otherItems || []).forEach(function (item) {
+      if (!CheckinLogic.clean(item.label)) return;
+      rows.push([item.label, CheckinLogic.returnLabel(item.status) || '']);
+    });
+    if (rows.length === 1) rows.push(['None issued', '']);
+    body.appendTable(rows);
+    (photos || []).filter(function (photo) { return String(photo.itemId || '').indexOf('equip:') === 0; }).forEach(function (photo) {
+      appendPhoto_(body, photo);
+    });
+
+    fieldLine_(body, 'Keys', CheckinLogic.keyLabel(moveout.keys));
+    var notesHead = body.appendParagraph('Notes');
+    notesHead.setBold(true);
+    notesHead.setSpacingBefore(12);
+    body.appendParagraph(moveout.notes || ' ');
+
+    var ownerHead = body.appendParagraph('IMAGE Owner Signature');
+    ownerHead.setBold(true);
+    ownerHead.setSpacingBefore(14);
+    fieldLine_(body, 'Name', CheckinLogic.clean((moveout.ownerFirst || '') + ' ' + (moveout.ownerLast || '')));
+    appendSignature_(body, ownerBlob);
+
+    var proHead = body.appendParagraph('IMAGE Pro Signature');
+    proHead.setBold(true);
+    proHead.setSpacingBefore(12);
+    if (moveout.noProSignature) {
+      var line = body.appendParagraph(CheckinLogic.NO_SIG_LINE);
+      line.setBold(true);
+      line.setFontSize(16);
+      if (moveout.noProReason) {
+        var why = body.appendParagraph(moveout.noProReason);
+        why.setFontSize(9);
+        why.setForegroundColor('#444444');
+      }
+    } else {
+      appendSignature_(body, proBlob);
+    }
+
+    doc.saveAndClose();
+    var pdf = DriveApp.getFileById(doc.getId()).getAs('application/pdf');
+    pdf.setName(CheckinLogic.moveOutPdfName(name, moveout.studio));
+    return pdf;
+  } finally {
+    try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (err) {}
+  }
+}
+
+function appendSideBySide_(body, moveIn, moveOutList) {
+  var table = body.appendTable([['Move-in', 'Move-out']]);
+  table.getRow(0).editAsText().setBold(true).setFontSize(10);
+  var row = table.appendTableRow();
+  var left = row.appendTableCell('');
+  var right = row.appendTableCell('');
+  appendCellPhoto_(left, moveIn);
+  (moveOutList || []).forEach(function (photo) { appendCellPhoto_(right, photo); });
+}
+
+function appendCellPhoto_(cell, photo) {
+  if (!photo) return;
+  if (photo.fileId) {
+    try {
+      var img = cell.appendImage(driveBlob_(photo.fileId));
+      fitImage_(img, 200);
+    } catch (err) {
+      cell.appendParagraph(photo.name || 'Photo');
+    }
+  }
+  if (photo.caption) {
+    var cap = cell.appendParagraph(photo.caption);
+    cap.setItalic(true);
+    cap.setFontSize(8);
+  }
+}
+
 function dataUrlBlob_(dataUrl, name) {
   if (!dataUrl) return null;
   var match = /^data:([^;]+);base64,(.+)$/.exec(String(dataUrl));

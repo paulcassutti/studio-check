@@ -44,6 +44,8 @@
     return L.todayIso(new Date());
   }
 
+  var demoMoved = [];
+
   function demoRoster() {
     return {
       JAX: [
@@ -112,8 +114,68 @@
       var rows = L.directoryRows(demoRoster()[payload.location] || []);
       rows.forEach(function (row) {
         row.checkedIn = !!(row.pdfUrl || row.folderUrl);
+        demoMoved.forEach(function (moved) {
+          if (moved.location === payload.location && moved.studio === row.studio && moved.name === row.name) {
+            row.movedOut = true;
+            row.moveOutDate = moved.date;
+            row.moveOutPdfUrl = 'demo-pdf';
+          }
+        });
       });
       return { ok: true, location: payload.location, rows: rows, demo: true };
+    }
+    if (name === 'getMoveOut') {
+      var demoForm = L.blankChecklist({
+        name: payload.name,
+        studio: payload.studio,
+        location: payload.location,
+        proType: 'hair',
+        dealId: payload.dealId || ''
+      }, '2026-12-01');
+      demoForm.equipment = L.defaultEquipment('hair', payload.location);
+      var demoUpdates = [{
+        kind: 'equipment',
+        date: '2027-01-02',
+        changes: [{ itemId: 'heater', action: 'issued', reason: 'Suite runs cold' }]
+      }];
+      function thumb(text, fill) {
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="' + fill + '"/><text x="12" y="86" font-family="sans-serif" font-size="16" fill="#111">' + text + '</text></svg>';
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      }
+      return {
+        ok: true,
+        demo: true,
+        folderId: 'demo-folder',
+        folderUrl: '',
+        form: demoForm,
+        updates: demoUpdates,
+        issued: L.issuedEquipment(demoForm, demoUpdates),
+        photos: [
+          { itemId: 'floors', caption: 'Floors at move-in, swept and mopped.', thumb: thumb('Move-in floors', '#f3f3f3'), name: 'Floors 01.jpg' },
+          { itemId: 'walls', caption: 'Walls at move-in, no holes.', thumb: thumb('Move-in walls', '#ececec'), name: 'Walls 01.jpg' }
+        ]
+      };
+    }
+    if (name === 'submitMoveOut') {
+      var moveout = payload.moveout || {};
+      var summary = L.moveOutSummaryLine(moveout);
+      demoMoved.push({ location: moveout.location, studio: moveout.studio, name: moveout.name, date: moveout.date });
+      var suiteFolder = L.formerSuiteName(moveout.studio);
+      return {
+        ok: true,
+        demo: true,
+        kind: 'moveout',
+        pdfUrl: '',
+        folderUrl: '',
+        folderName: L.folderName(moveout.location, moveout.studio, moveout.name),
+        pdfName: L.moveOutPdfName(moveout.name, moveout.studio),
+        noteTitle: L.moveOutNoteTitle(moveout.date),
+        summary: summary,
+        tracker: { ok: true, name: moveout.name, studio: String(moveout.studio), demo: true },
+        zoho: { ok: false, connected: false, notice: 'Zoho not connected' },
+        folderMove: { moved: true, path: 'Pro Check-In Photos/Former Pros/' + suiteFolder },
+        formerWarning: ''
+      };
     }
     if (name === 'ensureFolder') {
       return {
@@ -263,6 +325,10 @@
       saveUpdateDraft();
       return;
     }
+    if (state.screen === 'moveout' || state.cameraFrom === 'moveout') {
+      saveMoveOutDraft();
+      return;
+    }
     if (!state.form) {
       try { localStorage.removeItem(DRAFT_KEY); } catch (err) {}
       return;
@@ -376,6 +442,8 @@
     var body;
     if (state.screen === 'form') body = formHtml();
     else if (state.screen === 'update') body = updateHtml();
+    else if (state.screen === 'pro') body = proHtml();
+    else if (state.screen === 'moveout') body = moveOutHtml();
     else if (state.screen === 'directory') body = directoryHtml();
     else if (state.screen === 'preview') body = previewHtml();
     else if (state.screen === 'done') body = doneHtml();
@@ -669,6 +737,147 @@
       (state.submitting ? 'Saving…' : 'Save update') + '</button>';
   }
 
+  function moveOutDateLabel(value) {
+    var pretty = L.formatCardDate(value);
+    return pretty || value || '';
+  }
+
+  function proHtml() {
+    var row = state.pro || {};
+    var moved = !!row.movedOut;
+    var badge = moved ? '<p class="badge">Moved out ' + esc(moveOutDateLabel(row.moveOutDate)) + '</p>' : '';
+    var buttons = '';
+    if (row.pdfUrl) {
+      buttons += '<button type="button" class="btn secondary block" data-action="open-pdf" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">View move-in PDF</button>';
+    }
+    if (row.checkedIn && !moved) {
+      buttons += '<button type="button" class="btn secondary block" data-action="add-update" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Add update</button>';
+    }
+    if (moved) {
+      buttons += '<button type="button" class="btn secondary block" data-action="open-moveout-pdf" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">View move-out PDF</button>';
+    } else if (row.checkedIn) {
+      buttons += '<button type="button" class="btn block" data-action="start-moveout" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Move out</button>';
+    } else {
+      buttons += '<button type="button" class="btn block" data-action="start-pro" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Start check-in</button>';
+    }
+    if (row.folderUrl) {
+      buttons += '<button type="button" class="btn ghost block" data-action="open-folder" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Photos</button>';
+    }
+    return '<div class="sticky noprint"><div class="sticky-top">' +
+      '<button type="button" class="back" data-action="back-directory">Back</button>' +
+      '<div class="who"><strong class="wrap">' + esc(row.name || 'Pro') + '</strong><span>' +
+      esc((row.location || state.directoryLocation || '') + (row.studio ? ' · Studio ' + row.studio : '')) + '</span></div></div></div>' +
+      badge +
+      '<div class="pro-actions">' + buttons + '</div>';
+  }
+
+  function moveInThumbs(itemId) {
+    return (state.moveInPhotos || []).filter(function (photo) { return photo.itemId === itemId; }).map(function (photo) {
+      var src = photo.thumb || photo.url || '';
+      if (!src) return '<p class="fine">Move-in: ' + esc(photo.caption || photo.name || 'photo on file') + '</p>';
+      return '<figure><img src="' + esc(src) + '" alt=""><figcaption>Move-in' + (photo.caption ? ' · ' + esc(photo.caption) : '') + '</figcaption></figure>';
+    }).join('');
+  }
+
+  function moveOutHtml() {
+    var moveout = state.moveout;
+    if (!moveout) return '<p class="lede">Loading the move-in record…</p>';
+    var shots = function (itemId) {
+      return state.photos.filter(function (photo) { return photo.itemId === itemId; }).map(shotHtml).join('');
+    };
+    var areas = L.ITEMS.map(function (item) {
+      var condition = moveout.areas[item.id] || '';
+      var buttons = L.MOVEOUT_CONDITIONS.map(function (option) {
+        var tone = option.id === 'good' ? ' ok' : ' issues';
+        var on = condition === option.id ? ' on' : '';
+        return '<button type="button" class="choice' + tone + on + '" data-action="move-condition" data-item="' + item.id + '" data-condition="' + option.id + '">' + esc(option.label) + '</button>';
+      }).join('');
+      var prior = moveInThumbs(item.id);
+      var count = state.photos.filter(function (photo) { return photo.itemId === item.id; }).length;
+      var need = condition && condition !== 'good' && !count ? '<p class="need-photo">Add a photo. This is not Good.</p>' : '';
+      return '<section class="item" id="item-' + item.id + '"><h2>' + esc(item.title) + '</h2>' +
+        '<div class="cond-grid">' + buttons + '</div>' +
+        (prior ? '<div class="compare-row">' + prior + '</div>' : '') +
+        need +
+        '<button type="button" class="take" data-action="camera" data-item="' + item.id + '">Add photo</button>' +
+        (HAS_SERVER ? '' : '<button type="button" class="linkish" data-action="sample-photo" data-item="' + item.id + '">Sample photo</button>') +
+        '<div class="shots">' + shots(item.id) + '</div></section>';
+    }).join('');
+    var overview = shots('overview');
+    var equipment = (moveout.issued || []).map(function (item) {
+      var status = (moveout.returns || {})[item.id] || '';
+      var buttons = L.EQUIPMENT_RETURN.map(function (option) {
+        var tone = option.id === 'returned-good' || option.id === 'pro-removed' ? ' ok' : ' issues';
+        var on = status === option.id ? ' on' : '';
+        return '<button type="button" class="choice' + tone + on + '" data-action="move-return" data-item="' + esc(item.id) + '" data-status="' + option.id + '">' + esc(option.label) + '</button>';
+      }).join('');
+      var count = state.photos.filter(function (photo) { return photo.itemId === 'equip:' + item.id; }).length;
+      var need = L.returnNeedsPhoto(status) && !count ? '<p class="need-photo">Add a photo. Damaged or missing equipment needs one.</p>' : '';
+      var photoId = 'equip:' + item.id;
+      return '<div id="equip-' + esc(item.id) + '"><p class="change-name">' + esc(item.label) + '</p>' +
+        '<div class="cond-grid">' + buttons + '</div>' + need +
+        (L.returnNeedsPhoto(status) || count ? (
+          '<button type="button" class="take" data-action="camera" data-item="' + esc(photoId) + '">Add photo</button>' +
+          (HAS_SERVER ? '' : '<button type="button" class="linkish" data-action="sample-photo" data-item="' + esc(photoId) + '">Sample photo</button>') +
+          '<div class="shots">' + shots(photoId) + '</div>'
+        ) : '') +
+        '</div>';
+    }).join('');
+    var others = (moveout.otherItems || []).map(function (item) {
+      var buttons = L.EQUIPMENT_RETURN.map(function (option) {
+        var on = item.status === option.id ? ' on' : '';
+        var tone = option.id === 'returned-good' || option.id === 'pro-removed' ? ' ok' : ' issues';
+        return '<button type="button" class="choice' + tone + on + '" data-action="move-other-status" data-id="' + esc(item.id) + '" data-status="' + option.id + '">' + esc(option.label) + '</button>';
+      }).join('');
+      return '<div class="field"><label>Other item</label><input data-other-label="' + esc(item.id) + '" value="' + esc(item.label || '') + '"></div>' +
+        '<div class="cond-grid">' + buttons + '</div>';
+    }).join('');
+    var keys = L.KEY_STATUSES.map(function (option) {
+      var on = moveout.keys === option.id ? ' on' : '';
+      return '<button type="button" class="choice' + on + '" data-action="move-keys" data-keys="' + option.id + '">' + esc(option.label) + '</button>';
+    }).join('');
+    var noSig = !!moveout.noProSignature;
+    var reasonChips = L.NO_SIG_REASONS.map(function (chip) {
+      var on = moveout.noProReason === chip ? ' on' : '';
+      return '<button type="button" class="reason-chip' + on + '" data-action="no-sig-reason" data-reason="' + esc(chip) + '">' + esc(chip) + '</button>';
+    }).join('');
+    var proBlock = noSig
+      ? ('<div class="reason-box" id="no-sig"><div class="reason-chips">' + reasonChips + '</div>' +
+        '<label class="details-label" for="moveOutReason">Reason</label>' +
+        '<textarea id="moveOutReason">' + esc(moveout.noProReason || '') + '</textarea></div>')
+      : signatureBlock('pro', 'IMAGE Pro', 'proFirst', 'proLast', L.splitName(moveout.name || '').first, L.splitName(moveout.name || '').last, state.proSig);
+    var errors = state.errors.length
+      ? '<div class="errors">' + state.errors.map(function (line) { return '<p>' + esc(line) + '</p>'; }).join('') + '</div>'
+      : '';
+    return '<div class="sticky noprint"><div class="sticky-top">' +
+      '<button type="button" class="back" data-action="back-pro">Back</button>' +
+      '<div class="who"><strong class="wrap">' + esc(moveout.name || 'Move out') + '</strong><span>' +
+      esc((moveout.location || '') + (moveout.studio ? ' · Studio ' + moveout.studio : '')) + '</span></div></div></div>' +
+      '<p class="lede">A new walk around. Compare each area with the move-in photos. Elizabeth signs. The Pro signs, or you check that they did not.</p>' +
+      '<div class="field"><label for="moveOutDate">Move-out date</label>' +
+      '<input id="moveOutDate" type="date" value="' + esc(moveout.date || '') + '"></div>' +
+      '<button type="button" class="btn secondary block" data-action="mark-good">Everything in good condition</button>' +
+      '<section class="item" id="item-overview"><h2>360 of the suite</h2>' +
+      '<p class="desc">A few overview shots help. They are optional.</p>' +
+      '<button type="button" class="take" data-action="camera" data-item="overview">Add photo</button>' +
+      (HAS_SERVER ? '' : '<button type="button" class="linkish" data-action="sample-photo" data-item="overview">Sample photo</button>') +
+      '<div class="shots">' + overview + '</div></section>' +
+      areas +
+      '<section class="item" id="equipment"><h2>Equipment to return</h2>' +
+      (equipment || '<p class="desc">Nothing was issued on the move-in record.</p>') +
+      others +
+      '<button type="button" class="btn secondary block" data-action="move-add-other">Add other item</button></section>' +
+      '<section class="item" id="keys"><h2>Keys and fobs</h2><div class="cond-grid">' + keys + '</div></section>' +
+      '<div class="field"><label for="moveOutNotes">Notes</label><textarea id="moveOutNotes">' + esc(moveout.notes || '') + '</textarea></div>' +
+      signatureBlock('owner', 'IMAGE Owner', 'ownerFirst', 'ownerLast', 'Elizabeth', 'Cassutti', state.ownerSig) +
+      '<p class="lede">Either the Pro signs, or check the box. One of the two is required.</p>' +
+      '<button type="button" class="toggle-preset' + (noSig ? ' on' : '') + '" data-action="toggle-no-sig" aria-pressed="' + (noSig ? 'true' : 'false') + '">PRO did not provide signature</button>' +
+      proBlock +
+      errors +
+      '<button type="button" class="btn block" data-action="submit-moveout"' + (state.submitting ? ' disabled' : '') + '>' +
+      (state.submitting ? 'Saving…' : 'Save move-out') + '</button>';
+  }
+
   function directoryHtml() {
     var loc = state.directoryLocation;
     var rows = (state.directory && state.directory.rows) || [];
@@ -678,12 +887,10 @@
     else {
       body = rows.map(function (row) {
         var actions;
-        if (row.pdfUrl || row.folderUrl) {
-          actions = '<div class="dir-actions">' +
-            (row.pdfUrl ? '<button type="button" class="chip" data-action="open-pdf" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Checklist</button>' : '<span class="muted">No checklist PDF</span>') +
-            (row.folderUrl ? '<button type="button" class="chip" data-action="open-folder" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Photos</button>' : '') +
-            '<button type="button" class="btn secondary block dir-update" data-action="add-update" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Add update</button>' +
-            '</div>';
+        if (row.pdfUrl || row.folderUrl || row.checkedIn) {
+          var moved = row.movedOut ? '<p class="badge">Moved out ' + esc(moveOutDateLabel(row.moveOutDate)) + '</p>' : '';
+          actions = '<div class="dir-actions">' + moved +
+            '<button type="button" class="btn block" data-action="open-pro" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Open</button></div>';
         } else {
           actions = '<div class="dir-actions"><span class="muted">Not checked in yet</span>' +
             '<button type="button" class="chip" data-action="start-pro" data-studio="' + esc(row.studio) + '" data-name="' + esc(row.name) + '">Start check-in</button></div>';
@@ -808,7 +1015,69 @@
     };
   }
 
+  function moveOutPaper(moveout, photos, moveInPhotos, extras) {
+    extras = extras || {};
+    var ownerSig = Object.prototype.hasOwnProperty.call(extras, 'ownerSig') ? extras.ownerSig : state.ownerSig;
+    var proSig = Object.prototype.hasOwnProperty.call(extras, 'proSig') ? extras.proSig : state.proSig;
+    var blocks = L.ITEMS.map(function (item) {
+      var prior = (moveInPhotos || []).filter(function (photo) { return photo.itemId === item.id; });
+      var current = (photos || []).filter(function (photo) { return photo.itemId === item.id; });
+      function figs(list, label) {
+        return list.map(function (photo) {
+          var src = photo.url || photo.thumb || '';
+          var img = src ? '<img src="' + esc(src) + '" alt="">' : '';
+          return '<figure>' + img + '<figcaption>' + esc(label + (photo.caption ? ' · ' + photo.caption : '')) + '</figcaption></figure>';
+        }).join('');
+      }
+      var side = '';
+      if (prior.length && current.length) {
+        side = '<div class="compare-row"><figure>' + (prior[0].thumb || prior[0].url ? '<img src="' + esc(prior[0].thumb || prior[0].url) + '" alt="">' : '') +
+          '<figcaption>Move-in' + (prior[0].caption ? ' · ' + esc(prior[0].caption) : '') + '</figcaption></figure>' +
+          '<div>' + figs(current, 'Move-out') + '</div></div>';
+      } else {
+        side = (prior.length ? '<div class="thumbs">' + figs(prior, 'Move-in') + '</div>' : '') +
+          (current.length ? '<div class="thumbs">' + figs(current, 'Move-out') + '</div>' : '');
+      }
+      return '<div class="block"><h3>' + esc(item.title) + '</h3><p class="marks">' + esc(L.conditionLabel(moveout.areas && moveout.areas[item.id]) || '') + '</p>' + side + '</div>';
+    }).join('');
+    var overview = (photos || []).filter(function (photo) { return photo.itemId === 'overview'; }).map(function (photo) {
+      var src = photo.url || photo.thumb || '';
+      return '<figure>' + (src ? '<img src="' + esc(src) + '" alt="">' : '') + '<figcaption>' + esc(photo.caption || '360') + '</figcaption></figure>';
+    }).join('');
+    var equip = (moveout.issued || []).map(function (item) {
+      return '<p class="marks">' + esc(item.label) + ' — ' + esc(L.returnLabel(moveout.returns && moveout.returns[item.id]) || '') + '</p>';
+    }).join('');
+    (moveout.otherItems || []).forEach(function (item) {
+      if (!L.clean(item.label)) return;
+      equip += '<p class="marks">' + esc(item.label) + ' — ' + esc(L.returnLabel(item.status) || '') + '</p>';
+    });
+    var proSigBlock = moveout.noProSignature
+      ? '<p class="no-sig">' + esc(L.NO_SIG_LINE) + '</p>' +
+        (moveout.noProReason ? '<p class="no-sig-reason">' + esc(moveout.noProReason) + '</p>' : '')
+      : (proSig ? '<img class="sign-img" src="' + esc(proSig) + '" alt="Pro signature">' : '<p class="fine">Not signed</p>');
+    return '<h2>Move-Out Checklist</h2>' +
+      kv('Studio Number', moveout.studio) +
+      kv('IMAGE Pro Name', moveout.name) +
+      kv('Move-Out Date', L.formatPdfDate(moveout.date)) +
+      '<p class="marks">' + esc(L.moveOutSummaryLine(moveout)) + '</p>' +
+      '<div class="block"><h3>360 of the suite</h3>' + (overview ? '<div class="thumbs">' + overview + '</div>' : '<p class="fine">None</p>') + '</div>' +
+      blocks +
+      '<div class="block"><h3>Equipment</h3>' + (equip || '<p class="fine">None issued</p>') + '</div>' +
+      '<div class="block"><h3>Keys</h3><p class="details">' + esc(L.keyLabel(moveout.keys) || '') + '</p></div>' +
+      '<div class="block"><h3>Notes</h3><p class="details">' + esc(moveout.notes || '') + '</p></div>' +
+      '<div class="block"><h3>IMAGE Owner Signature</h3>' +
+      (ownerSig ? '<img class="sign-img" src="' + esc(ownerSig) + '" alt="Owner signature">' : '<p class="fine">Not signed</p>') +
+      '</div>' +
+      '<div class="block"><h3>IMAGE Pro Signature</h3>' + proSigBlock + '</div>';
+  }
+
   function previewHtml() {
+    if (state.paperKind === 'moveout' && state.moveout) {
+      return '<div class="noprint sticky"><div class="sticky-top">' +
+        '<button type="button" class="back" data-action="back-moveout">Back</button>' +
+        '<div class="who"><strong>PDF preview</strong><span>' + esc(L.moveOutPdfName(state.moveout.name, state.moveout.studio)) + '</span></div></div></div>' +
+        '<div class="paper-wrap"><article class="paper">' + moveOutPaper(state.moveout, state.photos, state.moveInPhotos, { ownerSig: state.ownerSig, proSig: state.proSig }) + '</article></div>';
+    }
     var pack = paperPack();
     return '<div class="noprint sticky"><div class="sticky-top">' +
       '<button type="button" class="back" data-action="back-form">Back</button>' +
@@ -825,6 +1094,12 @@
       notes.push('The original walkthrough was not changed. This update was stored separately.');
       if (result.priorName) notes.push('The previous PDF would be kept as ' + result.priorName + '.');
       if (result.noteTitle) notes.push('Deal note: ' + result.noteTitle + '.');
+    }
+    if (result.kind === 'moveout') {
+      if (result.summary) notes.push(result.summary + '.');
+      if (result.noteTitle) notes.push('Deal note: ' + result.noteTitle + '. The Deal stage was not changed.');
+      if (result.folderMove && result.folderMove.moved) notes.push('Folder moved to ' + (result.folderMove.path || 'Former Pros') + '.');
+      if (result.formerWarning) notes.push(result.formerWarning);
     }
     if (result.demo) {
       notes.push('Demo mode did not upload to Drive. The folder would be named ' + (result.folderName || '') + '.');
@@ -846,7 +1121,8 @@
       '<button type="button" class="btn ghost block" data-action="preview">View the checklist</button>' +
       '<button type="button" class="btn block" data-action="home-fresh">Back to move-ins</button>' +
       (state.sample ? '<div class="paper-wrap" style="margin-top:16px"><article class="paper">' + paperInner(state.sample.form, state.sample.photos || [], state.sample) + '</article></div>' : '') +
-      (!state.sample && state.form ? '<div class="paper-wrap" style="margin-top:16px"><article class="paper">' + paperInner(state.form, state.photos) + '</article></div>' : '');
+      (!state.sample && result.kind === 'moveout' && state.moveout ? '<div class="paper-wrap" style="margin-top:16px"><article class="paper">' + moveOutPaper(state.moveout, state.photos, state.moveInPhotos, { ownerSig: state.ownerSig, proSig: state.proSig }) + '</article></div>' : '') +
+      (!state.sample && result.kind !== 'moveout' && state.form ? '<div class="paper-wrap" style="margin-top:16px"><article class="paper">' + paperInner(state.form, state.photos) + '</article></div>' : '');
   }
 
   function cameraHtml() {
@@ -931,6 +1207,132 @@
     form.equipment = L.defaultEquipment('esthetician', form.location);
     form.notes = 'Move-in walkthrough. No damage noted.';
     return form;
+  }
+
+  function saveMoveOutDraft() {
+    if (!state.moveout) return;
+    try {
+      localStorage.setItem('image-pro-checkin-moveout-draft-v1', JSON.stringify({
+        moveout: state.moveout,
+        photos: photoMeta(state.photos),
+        moveInPhotos: state.moveInPhotos || [],
+        ownerSig: state.ownerSig,
+        proSig: state.proSig,
+        pro: state.pro || null
+      }));
+    } catch (err) {}
+  }
+
+  function photoCounts() {
+    var counts = {};
+    state.photos.forEach(function (photo) {
+      counts[photo.itemId] = (counts[photo.itemId] || 0) + 1;
+    });
+    return counts;
+  }
+
+  function openPro(row) {
+    if (!row) return;
+    state.pro = row;
+    state.pro.location = state.pro.location || state.directoryLocation;
+    state.screen = 'pro';
+    state.errors = [];
+    render({ top: true });
+  }
+
+  function beginMoveOut(row) {
+    if (!row) return;
+    state.pro = row;
+    state.pro.location = state.directoryLocation;
+    state.moveout = null;
+    state.moveInPhotos = [];
+    state.photos = [];
+    state.ownerSig = '';
+    state.proSig = '';
+    state.errors = [];
+    state.result = null;
+    state.sample = null;
+    state.submitting = false;
+    state.paperKind = '';
+    state.screen = 'moveout';
+    state.cameraFrom = '';
+    render({ top: true });
+    call('getMoveOut', {
+      location: state.directoryLocation,
+      studio: row.studio,
+      name: row.name,
+      dealId: row.dealId || '',
+      folderId: row.folderId || ''
+    }, function (err, res) {
+      state.moveout = L.blankMoveOut({
+        location: state.directoryLocation,
+        studio: row.studio,
+        name: row.name,
+        dealId: row.dealId || '',
+        contactId: row.contactId || ''
+      }, today());
+      if (!err && res && res.ok !== false) {
+        state.moveout.issued = res.issued || [];
+        state.moveInPhotos = res.photos || [];
+        if (res.folderId) {
+          state.folder = { folderId: res.folderId, folderUrl: res.folderUrl || '', folderName: L.folderName(state.directoryLocation, row.studio, row.name) };
+        }
+      } else {
+        state.errors = [err ? (err.message || String(err)) : ((res && res.error) || 'Could not open the move-in record.')];
+      }
+      saveMoveOutDraft();
+      if (state.screen === 'moveout') render({ top: true });
+    });
+  }
+
+  function submitMoveOutForm() {
+    var moveout = state.moveout;
+    if (!moveout) return;
+    state.errors = L.validateMoveOut(moveout, {
+      ownerSigned: signed(state.ownerSig),
+      proSigned: signed(state.proSig),
+      photos: photoCounts()
+    });
+    if (state.photos.some(function (photo) { return photo.status === 'uploading' || photo.status === 'error' || photo.status === 'waiting'; })) {
+      state.errors.push('Wait for photos to finish, or retry the one that failed.');
+    }
+    if (state.errors.length) { render(); return; }
+    state.submitting = true;
+    render();
+    call('submitMoveOut', {
+      moveout: moveout,
+      photos: state.photos.map(function (photo) {
+        return { itemId: photo.itemId, fileId: photo.fileId, caption: photo.caption, name: photo.name };
+      }),
+      ownerSig: state.ownerSig,
+      proSig: moveout.noProSignature ? '' : state.proSig,
+      folderId: state.folder && state.folder.folderId || ''
+    }, function (err, res) {
+      state.submitting = false;
+      if (err || !res || res.ok === false) {
+        state.errors = [err ? (err.message || String(err)) : (res && res.error) || 'Move-out was not saved. The draft is still on this phone.'];
+        render();
+        return;
+      }
+      state.result = res;
+      state.paperKind = 'moveout';
+      if (state.pro) {
+        state.pro.movedOut = true;
+        state.pro.moveOutDate = moveout.date;
+        state.pro.moveOutPdfUrl = res.pdfUrl || 'demo-pdf';
+      }
+      var rows = (state.directory && state.directory.rows) || [];
+      rows.forEach(function (row) {
+        if (row.studio === moveout.studio && row.name === moveout.name) {
+          row.movedOut = true;
+          row.moveOutDate = moveout.date;
+          row.moveOutPdfUrl = res.pdfUrl || 'demo-pdf';
+        }
+      });
+      state.screen = 'done';
+      try { localStorage.removeItem('image-pro-checkin-moveout-draft-v1'); } catch (e) {}
+      render({ top: true });
+    });
   }
 
   function beginUpdate(row) {
@@ -1081,6 +1483,23 @@
   }
 
   function onField(el) {
+    if (state.moveout && (state.screen === 'moveout' || el.id === 'moveOutDate' || el.id === 'moveOutNotes' || el.id === 'moveOutReason' || el.getAttribute('data-other-label'))) {
+      if (el.id === 'moveOutDate') state.moveout.date = el.value;
+      if (el.id === 'moveOutNotes') state.moveout.notes = el.value;
+      if (el.id === 'moveOutReason') state.moveout.noProReason = el.value;
+      if (el.getAttribute('data-other-label')) {
+        var otherKey = el.getAttribute('data-other-label');
+        (state.moveout.otherItems || []).forEach(function (item) {
+          if (item.id === otherKey) item.label = el.value;
+        });
+      }
+      if (el.getAttribute('data-caption')) {
+        var moveShot = photoById(el.getAttribute('data-caption'));
+        if (moveShot) moveShot.caption = el.value;
+      }
+      saveMoveOutDraft();
+      return;
+    }
     if (state.update && (state.screen === 'update' || el.id === 'updateDate' || el.id === 'updateNote')) {
       if (el.id === 'updateDate') state.update.date = el.value;
       if (el.id === 'updateNote') state.update.note = el.value;
@@ -1185,6 +1604,9 @@
     if ((state.screen === 'update' || state.cameraFrom === 'update') && state.update) {
       return { location: state.update.location, studio: state.update.studio, name: state.update.name || '' };
     }
+    if ((state.screen === 'moveout' || state.cameraFrom === 'moveout') && state.moveout) {
+      return { location: state.moveout.location, studio: state.moveout.studio, name: state.moveout.name || '' };
+    }
     if (state.form) return { location: state.form.location, studio: state.form.studio, name: L.displayName(state.form) };
     return null;
   }
@@ -1232,6 +1654,9 @@
       if (itemId === 'update' && state.update) {
         var existingNames = state.photos.map(function (p) { return p.name; });
         photo.name = L.nextUpdatePhotoName(state.update.date, existingNames);
+      } else if ((state.cameraFrom === 'moveout' || state.screen === 'moveout') && state.moveout) {
+        var moveCount = state.photos.filter(function (p) { return p.itemId === itemId; }).length + 1;
+        photo.name = L.moveOutPhotoName(state.moveout.date, itemId, moveCount);
       } else {
         var itemPhotos = state.photos.filter(function (p) { return p.itemId === itemId; });
         var n = itemId === 'general' ? L.GENERAL_N : (L.itemById(itemId) || { n: 12 }).n;
@@ -1239,7 +1664,9 @@
       }
       state.photos.push(photo);
       idbPut(photo.id, jpeg);
-      var backTo = state.cameraFrom === 'update' || itemId === 'update' ? 'update' : 'form';
+      var backTo = 'form';
+      if (state.cameraFrom === 'update' || itemId === 'update') backTo = 'update';
+      else if (state.cameraFrom === 'moveout' || state.screen === 'moveout') backTo = 'moveout';
       state.screen = backTo;
       stopCamera();
       saveDraft();
@@ -1258,10 +1685,21 @@
       blobToBase64(blob, function (b64) {
         var choice = photo.itemId === 'update'
           ? 'issues'
-          : (photo.itemId !== 'general' && state.form && state.form.items[photo.itemId] ? state.form.items[photo.itemId].choice : '');
+          : (photo.itemId !== 'general' && state.form && state.form.items && state.form.items[photo.itemId] ? state.form.items[photo.itemId].choice : '');
         var itemTitle = photo.itemId === 'update'
           ? (L.updateItemTitle(state.update && state.update.itemId) || 'Update')
           : (photo.itemId === 'general' ? 'General studio photo' : (L.itemById(photo.itemId) || {}).title);
+        if (state.moveout && (state.screen === 'moveout' || state.cameraFrom === 'moveout')) {
+          if (photo.itemId === 'overview') itemTitle = '360 of the suite';
+          else if (String(photo.itemId).indexOf('equip:') === 0) {
+            itemTitle = 'Equipment';
+            choice = 'issues';
+          } else {
+            var area = L.itemById(photo.itemId);
+            itemTitle = area ? area.title : itemTitle;
+            choice = state.moveout.areas && state.moveout.areas[photo.itemId] && state.moveout.areas[photo.itemId] !== 'good' ? 'issues' : 'ok';
+          }
+        }
         call('captionPhoto', {
           base64: b64,
           mime: 'image/jpeg',
@@ -1272,7 +1710,7 @@
           photo.captionStatus = 'done';
           if (!err && res && res.caption && !photo.caption) {
             photo.caption = res.caption;
-            if (photo.itemId !== 'general' && photo.itemId !== 'update') rollup(photo.itemId);
+            if (state.form && photo.itemId !== 'general' && photo.itemId !== 'update' && String(photo.itemId).indexOf('equip:') !== 0 && photo.itemId !== 'overview') rollup(photo.itemId);
             if (photo.fileId && state.folder && state.folder.folderId) {
               call('uploadFile', {
                 folderId: state.folder.folderId,
@@ -1285,7 +1723,7 @@
             }
           }
           saveDraft();
-          if (state.screen === 'form' || state.screen === 'update') render();
+          if (state.screen === 'form' || state.screen === 'update' || state.screen === 'moveout') render();
         });
       });
     });
@@ -1304,7 +1742,7 @@
         photo.status = 'error';
         photo.error = 'Couldn’t open the folder. Tap Retry.';
         saveDraft();
-        if (state.screen === 'form' || state.screen === 'update') render();
+        if (state.screen === 'form' || state.screen === 'update' || state.screen === 'moveout') render();
         return;
       }
       readBlob(photo.id, function (blob) {
@@ -1312,7 +1750,7 @@
           photo.status = photo.fileId ? 'saved' : 'error';
           photo.error = photo.fileId ? '' : 'The photo isn’t on this phone anymore.';
           saveDraft();
-          if (state.screen === 'form' || state.screen === 'update') render();
+          if (state.screen === 'form' || state.screen === 'update' || state.screen === 'moveout') render();
           return;
         }
         blobToBase64(blob, function (b64) {
@@ -1349,7 +1787,7 @@
               }
             }
             saveDraft();
-            if (state.screen === 'form' || state.screen === 'update') render();
+            if (state.screen === 'form' || state.screen === 'update' || state.screen === 'moveout') render();
           });
         });
       });
@@ -1724,7 +2162,7 @@
       render();
     } else if (action === 'close-camera') {
       stopCamera();
-      state.screen = state.cameraFrom === 'update' ? 'update' : 'form';
+      state.screen = state.cameraFrom === 'update' ? 'update' : (state.cameraFrom === 'moveout' ? 'moveout' : 'form');
       render();
     } else if (action === 'shutter') {
       shutter();
@@ -1732,6 +2170,7 @@
       var input = document.getElementById('cam-file');
       if (input) input.click();
     } else if (action === 'sample-photo') {
+      state.cameraFrom = state.screen;
       state.cameraItem = btn.getAttribute('data-item');
       sampleBlob(function (blob) { if (blob) addPhoto(blob, state.cameraItem); });
     } else if (action === 'retry-photo') {
@@ -1788,6 +2227,79 @@
       state.update.imageCaused = !state.update.imageCaused;
       saveUpdateDraft();
       render();
+    } else if (action === 'open-pro') {
+      openPro(dirRow(btn.getAttribute('data-studio'), btn.getAttribute('data-name')));
+    } else if (action === 'start-moveout') {
+      beginMoveOut(dirRow(btn.getAttribute('data-studio'), btn.getAttribute('data-name')));
+    } else if (action === 'back-pro') {
+      state.screen = 'pro';
+      render({ top: true });
+    } else if (action === 'back-moveout') {
+      state.paperKind = '';
+      state.screen = 'moveout';
+      render();
+    } else if (action === 'mark-good') {
+      if (!state.moveout) return;
+      L.markAreasGood(state.moveout);
+      saveMoveOutDraft();
+      render();
+    } else if (action === 'move-condition') {
+      if (!state.moveout) return;
+      var areaId = btn.getAttribute('data-item');
+      state.moveout.areas[areaId] = btn.getAttribute('data-condition');
+      saveMoveOutDraft();
+      render({ scrollTo: '#item-' + areaId });
+    } else if (action === 'move-return') {
+      if (!state.moveout) return;
+      var returnId = btn.getAttribute('data-item');
+      state.moveout.returns[returnId] = btn.getAttribute('data-status');
+      saveMoveOutDraft();
+      render({ scrollTo: '#equip-' + returnId });
+    } else if (action === 'move-keys') {
+      if (!state.moveout) return;
+      state.moveout.keys = btn.getAttribute('data-keys');
+      saveMoveOutDraft();
+      render({ scrollTo: '#keys' });
+    } else if (action === 'move-add-other') {
+      if (!state.moveout) return;
+      state.moveout.otherItems.push({ id: uid(), label: '', status: '' });
+      saveMoveOutDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'move-other-status') {
+      if (!state.moveout) return;
+      var otherStatusId = btn.getAttribute('data-id');
+      (state.moveout.otherItems || []).forEach(function (item) {
+        if (item.id === otherStatusId) item.status = btn.getAttribute('data-status');
+      });
+      saveMoveOutDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'toggle-no-sig') {
+      if (!state.moveout) return;
+      state.moveout.noProSignature = !state.moveout.noProSignature;
+      if (state.moveout.noProSignature) state.proSig = '';
+      saveMoveOutDraft();
+      render({ scrollTo: '#no-sig' });
+    } else if (action === 'no-sig-reason') {
+      if (!state.moveout) return;
+      var chip = btn.getAttribute('data-reason');
+      state.moveout.noProReason = state.moveout.noProReason === chip ? '' : chip;
+      saveMoveOutDraft();
+      render({ scrollTo: '#no-sig' });
+    } else if (action === 'submit-moveout') {
+      submitMoveOutForm();
+    } else if (action === 'open-moveout-pdf') {
+      var movedRow = dirRow(btn.getAttribute('data-studio'), btn.getAttribute('data-name'));
+      if (state.moveout && movedRow && state.moveout.name === movedRow.name) {
+        state.paperKind = 'moveout';
+        state.screen = 'preview';
+        render({ top: true });
+      } else if (!movedRow || !movedRow.moveOutPdfUrl || movedRow.moveOutPdfUrl === 'demo-pdf') {
+        state.toast = 'The move-out PDF would open from Drive.';
+        state.screen = 'pro';
+        render();
+      } else {
+        window.open(movedRow.moveOutPdfUrl, '_blank', 'noopener');
+      }
     } else if (action === 'add-update') {
       beginUpdate(dirRow(btn.getAttribute('data-studio'), btn.getAttribute('data-name')));
     } else if (action === 'submit-update') {

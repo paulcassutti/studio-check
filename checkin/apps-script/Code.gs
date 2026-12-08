@@ -320,6 +320,152 @@ function submitUpdate(payload) {
   }
 }
 
+function getMoveOut(payload) {
+  try {
+    payload = payload || {};
+    var name = payload.name || '';
+    var folder = ensureFolder({
+      location: payload.location,
+      studio: payload.studio,
+      proName: name,
+      folderId: payload.folderId || ''
+    });
+    if (!folder || folder.ok === false) return { ok: false, error: (folder && folder.error) || 'Could not open the Drive folder.' };
+    var snap = readJsonNamed_(folder.folderId, 'checklist.json') || {};
+    var stored = readJsonNamed_(folder.folderId, 'updates.json') || {};
+    var form = snap.form || null;
+    var updates = stored.updates || [];
+    var issued = CheckinLogic.issuedEquipment(form || {}, updates);
+    var photos = (snap.photos || []).map(function (photo) {
+      return {
+        itemId: photo.itemId || '',
+        fileId: photo.fileId || '',
+        caption: photo.caption || '',
+        name: photo.name || '',
+        thumb: thumbDataUrl_(photo.fileId)
+      };
+    });
+    var filed = readJsonNamed_(folder.folderId, 'moveout.json');
+    return {
+      ok: true,
+      folderId: folder.folderId,
+      folderUrl: folder.folderUrl,
+      form: form,
+      updates: updates,
+      issued: issued,
+      photos: photos,
+      moveOut: filed && filed.moveout ? filed.moveout : null,
+      moveOutPdfUrl: filed && filed.pdfUrl || ''
+    };
+  } catch (err) {
+    return { ok: false, error: publicError_(err) };
+  }
+}
+
+function submitMoveOut(payload) {
+  try {
+    payload = payload || {};
+    var moveout = payload.moveout || {};
+    var name = moveout.name || '';
+    var folder = ensureFolder({
+      location: moveout.location,
+      studio: moveout.studio,
+      proName: name,
+      folderId: payload.folderId || ''
+    });
+    if (!folder || folder.ok === false) {
+      return { ok: false, error: (folder && folder.error) || 'Could not open the Drive folder.' };
+    }
+    (payload.photos || []).forEach(function (photo) {
+      if (photo && photo.fileId) {
+        try { setFileDescription_(photo.fileId, photo.caption || ''); } catch (err) {}
+      }
+    });
+    var dateIso = CheckinLogic.isoDateOnly(moveout.date);
+    var ownerBlob = dataUrlBlob_(payload.ownerSig, 'Move-Out ' + dateIso + ' owner.png');
+    var proBlob = moveout.noProSignature ? null : dataUrlBlob_(payload.proSig, 'Move-Out ' + dateIso + ' pro.png');
+    if (ownerBlob) {
+      try { driveCreateFile_(folder.folderId, ownerBlob.getName(), 'image/png', ownerBlob.getBytes(), 'Move-out owner signature'); } catch (err) {}
+    }
+    if (proBlob) {
+      try { driveCreateFile_(folder.folderId, proBlob.getName(), 'image/png', proBlob.getBytes(), 'Move-out pro signature'); } catch (err) {}
+    }
+    var snap = readJsonNamed_(folder.folderId, 'checklist.json') || {};
+    var moveInPhotos = (snap.photos || []).map(function (photo) {
+      return { itemId: photo.itemId, fileId: photo.fileId, caption: photo.caption || '', name: photo.name || '' };
+    });
+    var pdfBlob = buildMoveOutPdf_(moveout, payload.photos || [], moveInPhotos, ownerBlob, proBlob);
+    var pdfFile = driveCreateFile_(folder.folderId, pdfBlob.getName(), 'application/pdf', pdfBlob.getBytes(), 'Move-Out Checklist');
+    var pdfUrl = pdfFile.webViewLink || fileUrl_(pdfFile.id);
+    var summary = CheckinLogic.moveOutSummaryLine(moveout);
+    try {
+      writeJsonNamed_(folder.folderId, 'moveout.json', {
+        version: 1,
+        savedAt: new Date().toISOString(),
+        moveout: moveout,
+        photos: payload.photos || [],
+        pdfUrl: pdfUrl,
+        pdfFileId: pdfFile.id,
+        summary: summary
+      });
+    } catch (err) {}
+    var tracker = { ok: false, warning: 'Tracker was not updated.' };
+    try {
+      tracker = writeTrackerMoveOut_(moveout.location, name, moveout.studio, pdfUrl, dateIso);
+    } catch (err) {
+      tracker = { ok: false, warning: publicError_(err) };
+    }
+    var noteTitle = CheckinLogic.moveOutNoteTitle(dateIso);
+    var zoho = { ok: false, connected: false, notice: 'Zoho not connected' };
+    try {
+      zoho = zohoRecordCheckin_(moveout.dealId, moveout.contactId, pdfBlob, folder.folderUrl, pdfUrl, noteTitle, '', summary + '\nKeys: ' + (CheckinLogic.keyLabel(moveout.keys) || ''));
+    } catch (err) {
+      zoho = { ok: false, connected: zohoConfigured_(), notice: publicError_(err) };
+    }
+    var folderMove = { moved: false, warning: '' };
+    try {
+      folderMove = moveToFormerPros_(moveout.location, folder.folderId, moveout.studio);
+    } catch (err) {
+      console.warn('Pro Check-In former-pros move failed: ' + err);
+      folderMove = { moved: false, warning: formerProsWarning_() };
+    }
+    try {
+      appendLog_({
+        dealId: moveout.dealId,
+        contactId: moveout.contactId,
+        location: moveout.location,
+        studio: moveout.studio,
+        proName: name,
+        pdfUrl: pdfUrl,
+        folderUrl: folder.folderUrl,
+        pdfFileId: pdfFile.id,
+        folderId: folder.folderId,
+        type: 'move-out',
+        moveOut: dateIso,
+        summary: summary,
+        folderMove: folderMove.moved ? (folderMove.path || 'moved') : (folderMove.warning || 'not moved')
+      });
+    } catch (err) {}
+    return {
+      ok: true,
+      kind: 'moveout',
+      pdfUrl: pdfUrl,
+      pdfName: pdfBlob.getName(),
+      folderUrl: folder.folderUrl,
+      folderName: folder.folderName,
+      folderId: folder.folderId,
+      noteTitle: noteTitle,
+      summary: summary,
+      tracker: tracker,
+      zoho: zoho,
+      folderMove: folderMove,
+      formerWarning: folderMove.moved ? '' : (folderMove.warning || formerProsWarning_())
+    };
+  } catch (err) {
+    return { ok: false, error: publicError_(err) };
+  }
+}
+
 function checkinDoctor() {
   var lines = doctorLines_(true);
   Logger.log(lines.join('\n'));

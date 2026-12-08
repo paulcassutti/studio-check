@@ -396,6 +396,34 @@ input:focus, textarea:focus, .caption:focus { outline: 3px solid #f6b5d8; border
 .thumbs img { width: 140px; height: 100px; object-fit: cover; border: 1px solid #ddd; }
 .thumbs figcaption { font-size: 11px; font-style: italic; margin-top: 3px; }
 .sign-img { display: block; height: 70px; max-width: 240px; object-fit: contain; background: #fff; }
+.no-sig {
+  display: flex;
+  align-items: center;
+  width: 240px;
+  min-height: 70px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.no-sig-reason { margin: 4px 0 0; font-size: 11px; color: #444; }
+.pro-actions { display: grid; gap: 12px; margin-top: 8px; }
+.badge {
+  display: inline-block;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+.cond-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.compare-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.compare-row figure { margin: 0; }
+.compare-row img { width: 100%; height: 88px; object-fit: cover; border-radius: 10px; background: #f3f3f3; }
+.compare-row figcaption { font-size: 12px; font-weight: 700; margin-top: 4px; }
+.need-photo { color: var(--pink); font-weight: 800; font-size: 14px; margin: 8px 0 0; }
 
 .dir-row { padding: 14px; }
 .dir-studio { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; }

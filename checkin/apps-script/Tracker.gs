@@ -29,17 +29,27 @@ function buildDirectory_(location) {
   var folders = [];
   try { folders = listCheckinFolders_(location); } catch (err) { folders = []; }
   rows.forEach(function (row) {
-    if (!row.pdfUrl) {
-      var logged = matchLog_(logs, location, row.studio, row.name);
-      if (logged && logged.pdfUrl) row.pdfUrl = String(logged.pdfUrl);
-      if (logged && logged.folderUrl && !row.folderUrl) row.folderUrl = String(logged.folderUrl);
-    }
     var folder = matchProFolder_(folders, location, row.studio, row.name);
     if (folder) {
+      row.folderId = folder.id;
       row.folderUrl = row.folderUrl || folder.url;
       if (!row.pdfUrl) {
         try { row.pdfUrl = pdfInFolder_(folder.id) || ''; } catch (err) { row.pdfUrl = row.pdfUrl || ''; }
       }
+    }
+    var logged = matchLog_(logs, location, row.studio, row.name);
+    if (logged) {
+      if (!row.pdfUrl && logged.pdfUrl) row.pdfUrl = String(logged.pdfUrl);
+      if (logged.folderUrl && !row.folderUrl) row.folderUrl = String(logged.folderUrl);
+      if (!row.dealId && logged.dealId) row.dealId = logged.dealId;
+      if (!row.contactId && logged.contactId) row.contactId = logged.contactId;
+      if (!row.folderId && logged.folderId) row.folderId = logged.folderId;
+    }
+    var moved = matchMoveOut_(logs, location, row.studio, row.name);
+    if (moved) {
+      row.movedOut = true;
+      row.moveOutDate = moved.moveOutDate || row.moveOutDate || '';
+      row.moveOutPdfUrl = moved.pdfUrl || row.moveOutPdfUrl || '';
     }
     row.checkedIn = !!(row.pdfUrl || row.folderUrl);
   });
@@ -65,12 +75,23 @@ function readTracker_(location) {
     if (found.checkin >= 0) {
       pdf = CheckinLogic.extractHyperlink(formulas[found.checkin][c]) || CheckinLogic.extractHyperlink(values[found.checkin][c]);
     }
+    var moveOutPdf = '';
+    if (found.moveOut >= 0) {
+      moveOutPdf = CheckinLogic.extractHyperlink(formulas[found.moveOut][c]) || CheckinLogic.extractHyperlink(values[found.moveOut][c]);
+    }
+    var moveOutRaw = found.moveOutDate >= 0 ? values[found.moveOutDate][c] : '';
+    var moveOutDate = moveOutRaw instanceof Date
+      ? Utilities.formatDate(moveOutRaw, Session.getScriptTimeZone(), 'yyyy-MM-dd')
+      : String(moveOutRaw == null ? '' : moveOutRaw);
     columns.push({
       column: c + 1,
       studio: values[found.studio][c],
       name: values[found.name][c],
       rented: found.rented >= 0 ? values[found.rented][c] : '',
-      pdfUrl: pdf
+      pdfUrl: pdf,
+      movedOut: !!(moveOutPdf || CheckinLogic.clean(moveOutDate)),
+      moveOutDate: CheckinLogic.clean(moveOutDate),
+      moveOutPdfUrl: moveOutPdf
     });
   }
   return { sheet: sheet, labelCol: labelCol + 1, rows: found, columns: columns };
@@ -131,9 +152,10 @@ function writeTrackerLink_(location, proName, studio, pdfUrl, moveInIso) {
   };
 }
 
-function writeTrackerMoveIn_(sheet, moveInRow, column, moveInIso, location, proName) {
+function writeTrackerMoveIn_(sheet, moveInRow, column, moveInIso, location, proName, rowLabel) {
+  var label = rowLabel || 'Move-In Date';
   if (moveInRow == null || moveInRow < 0) {
-    return { status: 'missing-row', warning: 'The tracker has no Move-In Date row, so the move-in date was not written.' };
+    return { status: 'missing-row', warning: 'The tracker has no ' + label + ' row, so the date was not written.' };
   }
   var cell = sheet.getRange(moveInRow + 1, column);
   var raw = cell.getValue();
@@ -149,7 +171,7 @@ function writeTrackerMoveIn_(sheet, moveInRow, column, moveInIso, location, proN
   }
   if (decision === 'conflict') {
     var shown = cell.getDisplayValue();
-    var msg = 'Move-In Date on the ' + location + ' tracker (' + a1 + ') already says ' + shown +
+    var msg = label + ' on the ' + location + ' tracker (' + a1 + ') already says ' + shown +
       ', not ' + CheckinLogic.formatPdfDate(moveInIso) + '. It was left as is.';
     console.warn('Pro Check-In move-in date conflict: ' + proName + ' ' + msg);
     return { status: 'conflict', cell: a1, existing: shown, warning: msg };
@@ -157,12 +179,97 @@ function writeTrackerMoveIn_(sheet, moveInRow, column, moveInIso, location, proN
   return { status: decision, cell: a1 };
 }
 
+function writeTrackerMoveOut_(location, proName, studio, pdfUrl, dateIso) {
+  ensureMoveOutRows_(location);
+  var pack = readTracker_(location);
+  var match = CheckinLogic.findTrackerColumn(pack.columns, proName, studio);
+  if (!match.ok) {
+    return {
+      ok: false,
+      warning: match.reason === 'ambiguous'
+        ? 'More than one tracker column matches this name and studio. Nothing was written.'
+        : 'No tracker column matches this name and studio. Nothing was written.'
+    };
+  }
+  var sheet = pack.sheet;
+  var column = match.column.column;
+  var dateResult = writeTrackerMoveIn_(sheet, pack.rows.moveOutDate, column, dateIso, location, proName, CheckinLogic.MOVEOUT_DATE_LABEL);
+  var link = writeTrackerLinkCell_(sheet, pack.rows.moveOut, column, pdfUrl, location, 'Open move-out');
+  var warning = '';
+  if (dateResult && dateResult.warning) warning = dateResult.warning;
+  if (link && link.warning) warning = warning ? warning + ' ' + link.warning : link.warning;
+  return {
+    ok: true,
+    name: String(match.column.name),
+    studio: String(match.column.studio),
+    moveOutDate: dateResult,
+    moveOutLink: link,
+    warning: warning
+  };
+}
+
+function ensureMoveOutRows_(location) {
+  var pack = readTracker_(location);
+  var sheet = pack.sheet;
+  insertLabelAfter_(sheet, pack.labelCol, pack.rows.moveIn, pack.rows.moveOutDate, CheckinLogic.MOVEOUT_DATE_LABEL);
+  pack = readTracker_(location);
+  sheet = pack.sheet;
+  insertLabelAfter_(sheet, pack.labelCol, pack.rows.checkin, pack.rows.moveOut, CheckinLogic.MOVEOUT_ROW_LABEL);
+}
+
+function insertLabelAfter_(sheet, labelCol, afterIndex, existingIndex, label) {
+  if (existingIndex >= 0) return;
+  if (afterIndex >= 0) {
+    sheet.insertRowAfter(afterIndex + 1);
+    sheet.getRange(afterIndex + 2, labelCol).setValue(label);
+    return;
+  }
+  var rowIndex = sheet.getLastRow() + 1;
+  sheet.getRange(rowIndex, labelCol).setValue(label);
+}
+
+function writeTrackerLinkCell_(sheet, rowIndex, column, pdfUrl, location, linkText) {
+  if (rowIndex == null || rowIndex < 0) {
+    return { status: 'missing-row', warning: 'The tracker has no Move-Out Checklist row, so the link was not written.' };
+  }
+  var cell = sheet.getRange(rowIndex + 1, column);
+  var existing = cell.getFormula() || cell.getValue();
+  var decision = CheckinLogic.linkDecision(existing, pdfUrl);
+  var a1 = cell.getA1Notation();
+  if (decision === 'write') {
+    var safeUrl = String(pdfUrl || '').replace(/"/g, '');
+    cell.setFormula('=HYPERLINK("' + safeUrl + '","' + linkText + '")');
+    return { status: 'written', cell: a1 };
+  }
+  if (decision === 'conflict') {
+    var msg = 'The ' + location + ' tracker cell ' + a1 + ' already has a different link. It was left as is.';
+    console.warn('Pro Check-In move-out link conflict: ' + msg);
+    return { status: 'conflict', cell: a1, warning: msg };
+  }
+  return { status: decision, cell: a1 };
+}
+
+function sameLogPerson_(row, location, studio, name) {
+  if (String(row.location || '').toUpperCase() !== String(location || '').toUpperCase()) return false;
+  if (!CheckinLogic.namesMatch(name, row.proName)) return false;
+  return CheckinLogic.studiosCompatible(studio, row.studio);
+}
+
 function matchLog_(logs, location, studio, name) {
   var hit = null;
   (logs || []).forEach(function (row) {
-    if (String(row.location || '').toUpperCase() !== String(location || '').toUpperCase()) return;
-    if (!CheckinLogic.namesMatch(name, row.proName)) return;
-    if (!CheckinLogic.studiosCompatible(studio, row.studio)) return;
+    if (String(row.type || '').toLowerCase() === 'move-out') return;
+    if (!sameLogPerson_(row, location, studio, name)) return;
+    hit = row;
+  });
+  return hit;
+}
+
+function matchMoveOut_(logs, location, studio, name) {
+  var hit = null;
+  (logs || []).forEach(function (row) {
+    if (String(row.type || '').toLowerCase() !== 'move-out') return;
+    if (!sameLogPerson_(row, location, studio, name)) return;
     hit = row;
   });
   return hit;
@@ -206,12 +313,24 @@ function appendLog_(row) {
   if (sheet.getRange(1, 11).getValue() !== 'equipment') sheet.getRange(1, 11).setValue('equipment');
   if (sheet.getRange(1, 12).getValue() !== 'moveInDate') sheet.getRange(1, 12).setValue('moveInDate');
   if (sheet.getRange(1, 13).getValue() !== 'moveInTracker') sheet.getRange(1, 13).setValue('moveInTracker');
+  var last = sheet.getLastRow();
+  if (sheet.getRange(1, 14).getValue() !== 'type') sheet.getRange(1, 14).setValue('type');
+  if (row.type) sheet.getRange(last, 14).setValue(row.type);
+  if (sheet.getRange(1, 15).getValue() !== 'moveOutDate') sheet.getRange(1, 15).setValue('moveOutDate');
+  if (row.moveOut) sheet.getRange(last, 15).setValue(row.moveOut);
+  if (sheet.getRange(1, 16).getValue() !== 'summary') sheet.getRange(1, 16).setValue('summary');
+  if (row.summary) sheet.getRange(last, 16).setValue(row.summary);
+  if (sheet.getRange(1, 17).getValue() !== 'folderMove') sheet.getRange(1, 17).setValue('folderMove');
+  if (row.folderMove) sheet.getRange(last, 17).setValue(row.folderMove);
 }
 
 function logRows_() {
   var sheet = openLog_();
   if (!sheet) return [];
   var values = sheet.getDataRange().getValues();
+  var headers = (values[0] || []).map(function (cell) { return String(cell || ''); });
+  var typeCol = headers.indexOf('type');
+  var moveOutCol = headers.indexOf('moveOutDate');
   var rows = [];
   for (var i = 1; i < values.length; i++) {
     rows.push({
@@ -221,7 +340,10 @@ function logRows_() {
       studio: values[i][4],
       proName: values[i][5],
       pdfUrl: values[i][6],
-      folderUrl: values[i][7]
+      folderUrl: values[i][7],
+      folderId: values[i][9] ? String(values[i][9]) : '',
+      type: typeCol >= 0 ? String(values[i][typeCol] || '') : '',
+      moveOutDate: moveOutCol >= 0 ? String(values[i][moveOutCol] || '') : ''
     });
   }
   return rows;
@@ -266,6 +388,7 @@ function pointLogAtPdf_(dealId, location, studio, proName, pdfUrl, pdfFileId) {
   for (var i = 1; i < values.length; i++) {
     var rowDeal = values[i][1] ? String(values[i][1]) : '';
     var sameDeal = dealId && rowDeal === String(dealId);
+    if (logType_(values, i) === 'move-out') continue;
     var samePerson = CheckinLogic.namesMatch(proName, values[i][5]) &&
       CheckinLogic.studiosCompatible(studio, values[i][4]) &&
       String(values[i][3] || '').toUpperCase() === String(location || '').toUpperCase();
@@ -285,12 +408,20 @@ function writeEquipmentOnLog_(dealId, location, studio, proName, summary) {
   for (var i = 1; i < values.length; i++) {
     var rowDeal = values[i][1] ? String(values[i][1]) : '';
     var sameDeal = dealId && rowDeal === String(dealId);
+    if (logType_(values, i) === 'move-out') continue;
     var samePerson = CheckinLogic.namesMatch(proName, values[i][5]) &&
       CheckinLogic.studiosCompatible(studio, values[i][4]) &&
       String(values[i][3] || '').toUpperCase() === String(location || '').toUpperCase();
     if (sameDeal || samePerson) hit = i + 1;
   }
   if (hit) sheet.getRange(hit, 11).setValue(summary || '');
+}
+
+function logType_(values, index) {
+  var headers = (values[0] || []).map(function (cell) { return String(cell || ''); });
+  var typeCol = headers.indexOf('type');
+  if (typeCol < 0) return '';
+  return String(values[index][typeCol] || '').toLowerCase();
 }
 
 function doneSet_() {
