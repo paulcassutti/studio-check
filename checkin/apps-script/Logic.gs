@@ -119,7 +119,6 @@ var CheckinLogic = (function () {
     { id: 'bowl', label: 'Shampoo bowl' },
     { id: 'colorbar', label: 'Color bar' },
     { id: 'cart', label: 'Rolling cart', jaxOnly: true },
-    { id: 'sink', label: 'Cabinet with hand sink' },
     { id: 'heater', label: 'Space heater' }
   ];
   var PRO_TYPES = [
@@ -563,7 +562,7 @@ var CheckinLogic = (function () {
       if (proType === 'hair') {
         checked[item.id] = item.id === 'chair' || item.id === 'mirror' || item.id === 'bowl' || item.id === 'colorbar' || (item.id === 'cart' && location === 'JAX');
       } else if (proType === 'esthetician' || proType === 'other') {
-        checked[item.id] = item.id === 'sink';
+        checked[item.id] = false;
       } else {
         checked[item.id] = false;
       }

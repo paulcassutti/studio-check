@@ -31,7 +31,7 @@ The first submit also writes `checklist.json` in the Pro’s folder. Later updat
 
 Before the signatures, Elizabeth picks **Hair Stylist** or **Esthetician/Other**. That label is what the PDF, the check-in log, and the Zoho Deal note use.
 
-Hair Stylist starts with the styling chair, mirror, shampoo bowl, and color bar checked. The rolling cart is checked too, and only at JAX. It is not on the list at STJ. Esthetician/Other starts with only the cabinet with hand sink checked. The space heater is on the list for both, unchecked, so it can be issued at move-in. Any usual item that is unchecked can have a note. Extra items can be typed in more than once.
+Hair Stylist starts with the styling chair, mirror, shampoo bowl, and color bar checked. The rolling cart is checked too, and only at JAX. It is not on the list at STJ. Esthetician/Other starts with nothing checked. The space heater is on the list for both, unchecked, so it can be issued at move-in. Any usual item that is unchecked can have a note. Extra items can be typed in more than once. The cabinet with hand sink is not on the list.
 
 **Equipment change** is an update type. Each item can be marked issued or removed / returned. The space heater is the usual one. The date defaults to today. Elizabeth signs; the Pro’s signature is optional. The original move-in list stays as it was. The PDF adds the change under Updates and a **Current equipment** line that rolls the move-in list and later changes together. That same summary is written on the Check-In Log row and on the Deal note.
 
