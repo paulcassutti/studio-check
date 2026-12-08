@@ -214,6 +214,34 @@ input:focus, textarea:focus, .caption:focus { outline: 3px solid #f6b5d8; border
 .choice.issues.on { background: var(--pink); color: #fff; }
 .choice.na.on { background: #3a3a3a; color: #fff; border-color: #3a3a3a; }
 .choice:active { transform: scale(0.98); }
+.pick {
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-height: 52px;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid #dedede;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.pick.on { background: var(--pink); color: #fff; border-color: var(--pink); }
+.toggle-preset {
+  width: 100%;
+  min-height: 72px;
+  border-radius: 14px;
+  border: 2px solid var(--pink);
+  background: #fff;
+  color: var(--pink);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+  padding: 12px 14px;
+}
+.toggle-preset.on { background: var(--pink); color: #fff; }
 
 .photo-block { margin-top: 12px; }
 .photo-block.hot {
@@ -341,6 +369,7 @@ input:focus, textarea:focus, .caption:focus { outline: 3px solid #f6b5d8; border
 .dir-studio { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; }
 .dir-name { font-size: 16px; font-weight: 700; margin-top: 2px; }
 .dir-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.dir-update { margin-top: 10px; flex: 1 0 100%; }
 .chip {
   min-height: 44px;
   padding: 0 14px;

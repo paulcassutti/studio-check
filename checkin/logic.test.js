@@ -254,4 +254,51 @@ assert.strictEqual(L.NOTE_TITLE, 'Pro Check-In');
 assert.strictEqual(L.CHECKIN_ROW_LABEL, 'Check-In Checklist');
 assert.strictEqual(L.PHOTOS_FOLDER_NAME, 'Pro Check-In Photos');
 
+assert.strictEqual(L.updateItems().length, 12);
+assert.strictEqual(L.updateItems()[11].id, 'other');
+assert.strictEqual(L.updateItemTitle('millwork'), 'Millwork');
+assert.strictEqual(L.updateItemTitle('other'), 'Other');
+assert.strictEqual(L.updatePhotoName('2026-12-07', 1), 'Update 2026-12-07 01.jpg');
+assert.strictEqual(L.nextUpdatePhotoName('2026-12-07', ['Update 2026-12-07 01.jpg', '03 Millwork 01.jpg']), 'Update 2026-12-07 02.jpg');
+assert.strictEqual(L.updateNoteTitle('2026-12-08'), 'Pro Check-In Update 08-Dec-2026');
+assert.strictEqual(L.UPDATE_PRESET, 'Damage caused by IMAGE Studios — Pro not responsible');
+assert.strictEqual(
+  L.priorPdfName('Studio Condition Checklist - RIVERA - 108.pdf', '2026-12-08', []),
+  'Studio Condition Checklist - RIVERA - 108 (original 2026-12-08).pdf'
+);
+assert.strictEqual(
+  L.priorPdfName('Studio Condition Checklist - RIVERA - 108.pdf', '2026-12-08', [
+    'Studio Condition Checklist - RIVERA - 108 (original 2026-12-08).pdf'
+  ]),
+  'Studio Condition Checklist - RIVERA - 108 (original 2026-12-08) 2.pdf'
+);
+
+var updateErrors = L.validateUpdate({ date: '2026-12-08', itemId: 'millwork' }, { ownerSigned: false });
+assert.ok(updateErrors.length === 1);
+assert.strictEqual(L.validateUpdate({ date: '', itemId: '' }, { ownerSigned: false }).length, 3);
+assert.deepStrictEqual(L.validateUpdate({ date: '2026-12-08', itemId: 'other', note: 'scuff' }, { ownerSigned: true }), []);
+
+var described = L.describeUpdate({
+  date: '2026-12-08',
+  itemId: 'millwork',
+  imageCaused: true,
+  note: 'Touched it while changing a bulb.',
+  photos: [{ name: 'Update 2026-12-08 01.jpg' }]
+});
+assert.strictEqual(described.heading, 'Update — 08-Dec-2026');
+assert.strictEqual(described.item, 'Millwork');
+assert.strictEqual(described.preset, L.UPDATE_PRESET);
+assert.strictEqual(described.photos.length, 1);
+
+var original = L.blankChecklist({ name: 'Sam Rivera', studio: '108', location: 'STJ' }, '2026-12-01');
+original.items.doors.choice = 'ok';
+var before = JSON.stringify(original);
+var prior = [];
+var added = L.appendUpdate(prior, { date: '2026-12-08', itemId: 'millwork' });
+assert.strictEqual(prior.length, 0);
+assert.strictEqual(added.length, 1);
+assert.strictEqual(JSON.stringify(original), before);
+assert.strictEqual(L.shouldWriteSnapshot(null), true);
+assert.strictEqual(L.shouldWriteSnapshot({ id: 'already' }), false);
+
 console.log('logic.test.js: ' + 'ok');

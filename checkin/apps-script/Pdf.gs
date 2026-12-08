@@ -2,7 +2,7 @@
    Item photos and their captions sit under that item. The Doc is trashed
    after the PDF blob is saved into the Pro's folder. */
 
-function buildChecklistPdf_(form, photos, video, ownerBlob, proBlob) {
+function buildChecklistPdf_(form, photos, video, ownerBlob, proBlob, updates) {
   var name = CheckinLogic.displayName(form);
   var title = CheckinLogic.pdfFileName(name, form.studio).replace(/\.pdf$/i, '');
   var doc = DocumentApp.create(title);
@@ -80,6 +80,7 @@ function buildChecklistPdf_(form, photos, video, ownerBlob, proBlob) {
     var proSig = body.appendParagraph('IMAGE Pro Signature');
     proSig.setBold(true);
     appendSignature_(body, proBlob);
+    appendUpdates_(body, updates);
 
     doc.saveAndClose();
     var pdf = DriveApp.getFileById(doc.getId()).getAs('application/pdf');
@@ -88,6 +89,35 @@ function buildChecklistPdf_(form, photos, video, ownerBlob, proBlob) {
   } finally {
     try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (err) {}
   }
+}
+
+function appendUpdates_(body, updates) {
+  if (!updates || !updates.length) return;
+  var title = body.appendParagraph('Updates');
+  title.setBold(true);
+  title.setFontSize(16);
+  title.setSpacingBefore(18);
+  updates.forEach(function (update) {
+    var described = CheckinLogic.describeUpdate(update);
+    var head = body.appendParagraph(described.heading);
+    head.setBold(true);
+    head.setSpacingBefore(12);
+    body.appendParagraph('Item: ' + (described.item || ''));
+    if (described.preset) {
+      var preset = body.appendParagraph(described.preset);
+      preset.setBold(true);
+    }
+    var noteLabel = body.appendParagraph('Note');
+    noteLabel.setBold(true);
+    body.appendParagraph(described.note || ' ');
+    (update.photos || []).forEach(function (photo) { appendPhoto_(body, photo); });
+    var owner = body.appendParagraph('IMAGE Owner Signature');
+    owner.setBold(true);
+    appendSignature_(body, update.ownerBlob || null);
+    var pro = body.appendParagraph('IMAGE Pro Signature');
+    pro.setBold(true);
+    appendSignature_(body, update.proBlob || null);
+  });
 }
 
 function fieldLine_(body, label, value) {

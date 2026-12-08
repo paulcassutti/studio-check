@@ -112,6 +112,7 @@ var CheckinLogic = (function () {
   var CHOICES = ['ok', 'issues', 'na'];
   var CHECKIN_ROW_LABEL = 'Check-In Checklist';
   var NOTE_TITLE = 'Pro Check-In';
+  var UPDATE_PRESET = 'Damage caused by IMAGE Studios — Pro not responsible';
   var PHOTOS_FOLDER_NAME = 'Pro Check-In Photos';
   var TENANT_WINDOW_DAYS = 30;
   var MOVEIN_WINDOW_DAYS = 14;
@@ -330,7 +331,9 @@ var CheckinLogic = (function () {
         studio: clean(col.studio),
         name: clean(col.name),
         pdfUrl: col.pdfUrl || '',
-        folderUrl: col.folderUrl || ''
+        folderUrl: col.folderUrl || '',
+        dealId: col.dealId || '',
+        contactId: col.contactId || ''
       });
     });
     rows.sort(function (a, b) {
@@ -556,6 +559,89 @@ var CheckinLogic = (function () {
     return '';
   }
 
+  function updateItems() {
+    var list = ITEMS.map(function (item) {
+      return { id: item.id, title: item.title };
+    });
+    list.push({ id: 'other', title: 'Other' });
+    return list;
+  }
+
+  function updateItemTitle(id) {
+    if (id === 'other') return 'Other';
+    var item = itemById(id);
+    return item ? item.title : '';
+  }
+
+  function updatePhotoName(isoDate, index) {
+    return 'Update ' + isoDateOnly(isoDate) + ' ' + pad2(index) + '.jpg';
+  }
+
+  function nextUpdateIndex(isoDate, existingNames) {
+    var iso = isoDateOnly(isoDate);
+    var max = 0;
+    var pattern = new RegExp('^Update ' + iso.replace(/-/g, '\\-') + ' (\\d+)');
+    (existingNames || []).forEach(function (name) {
+      var match = pattern.exec(String(name || ''));
+      if (match) max = Math.max(max, Number(match[1]));
+    });
+    return max + 1;
+  }
+
+  function nextUpdatePhotoName(isoDate, existingNames) {
+    return updatePhotoName(isoDate, nextUpdateIndex(isoDate, existingNames));
+  }
+
+  function updateNoteTitle(isoDate) {
+    return 'Pro Check-In Update ' + formatPdfDate(isoDateOnly(isoDate));
+  }
+
+  function priorPdfName(canonicalName, isoDate, existingNames) {
+    var base = String(canonicalName || 'checklist.pdf').replace(/\.pdf$/i, '');
+    var stem = base + ' (original ' + isoDateOnly(isoDate) + ')';
+    var name = stem + '.pdf';
+    var taken = {};
+    (existingNames || []).forEach(function (entry) { taken[entry] = true; });
+    var n = 2;
+    while (taken[name]) {
+      name = stem + ' ' + n + '.pdf';
+      n++;
+    }
+    return name;
+  }
+
+  function validateUpdate(update, extras) {
+    var errors = [];
+    update = update || {};
+    extras = extras || {};
+    if (!isoDateOnly(update.date)) errors.push('Add the date.');
+    if (!updateItemTitle(update.itemId)) errors.push('Choose an item.');
+    if (!extras.ownerSigned) errors.push('Elizabeth’s signature is required.');
+    return errors;
+  }
+
+  function describeUpdate(update) {
+    update = update || {};
+    return {
+      heading: 'Update — ' + formatPdfDate(update.date),
+      item: updateItemTitle(update.itemId),
+      preset: update.imageCaused ? UPDATE_PRESET : '',
+      note: clean(update.note),
+      photos: update.photos || []
+    };
+  }
+
+  /* Returns a new list. The original walkthrough object is not copied into the update. */
+  function appendUpdate(existing, update) {
+    var copy = (existing || []).slice();
+    copy.push(update);
+    return copy;
+  }
+
+  function shouldWriteSnapshot(existingFile) {
+    return !existingFile;
+  }
+
   function displayName(form) {
     var full = clean(form.proName);
     if (full) return full;
@@ -571,6 +657,7 @@ var CheckinLogic = (function () {
     CHOICES: CHOICES,
     CHECKIN_ROW_LABEL: CHECKIN_ROW_LABEL,
     NOTE_TITLE: NOTE_TITLE,
+    UPDATE_PRESET: UPDATE_PRESET,
     PHOTOS_FOLDER_NAME: PHOTOS_FOLDER_NAME,
     TENANT_WINDOW_DAYS: TENANT_WINDOW_DAYS,
     MOVEIN_WINDOW_DAYS: MOVEIN_WINDOW_DAYS,
@@ -610,6 +697,17 @@ var CheckinLogic = (function () {
     blankChecklist: blankChecklist,
     answeredCount: answeredCount,
     validate: validate,
+    updateItems: updateItems,
+    updateItemTitle: updateItemTitle,
+    updatePhotoName: updatePhotoName,
+    nextUpdateIndex: nextUpdateIndex,
+    nextUpdatePhotoName: nextUpdatePhotoName,
+    updateNoteTitle: updateNoteTitle,
+    priorPdfName: priorPdfName,
+    validateUpdate: validateUpdate,
+    describeUpdate: describeUpdate,
+    appendUpdate: appendUpdate,
+    shouldWriteSnapshot: shouldWriteSnapshot,
     displayName: displayName,
     extractHyperlink: extractHyperlink,
     clean: clean

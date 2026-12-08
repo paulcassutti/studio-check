@@ -188,6 +188,55 @@ function logRows_() {
   return rows;
 }
 
+function updatesSheet_() {
+  var parent = logSheet_().getParent();
+  var sheet = parent.getSheetByName('Updates');
+  if (!sheet) {
+    sheet = parent.insertSheet('Updates');
+    sheet.appendRow(['timestamp', 'dealId', 'contactId', 'location', 'studio', 'proName', 'updateDate', 'itemId', 'itemTitle', 'note', 'imageCaused', 'photoNames', 'pdfUrl', 'folderId']);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function appendUpdateRow_(row) {
+  updatesSheet_().appendRow([
+    new Date().toISOString(),
+    row.dealId || '',
+    row.contactId || '',
+    row.location || '',
+    String(row.studio || ''),
+    row.proName || '',
+    row.updateDate || '',
+    row.itemId || '',
+    row.itemTitle || '',
+    row.note || '',
+    row.imageCaused ? 'yes' : '',
+    row.photoNames || '',
+    row.pdfUrl || '',
+    row.folderId || ''
+  ]);
+}
+
+/* Points the latest check-in log row at the current PDF. Does not rewrite the walkthrough answers. */
+function pointLogAtPdf_(dealId, location, studio, proName, pdfUrl, pdfFileId) {
+  var sheet = openLog_();
+  if (!sheet) return;
+  var values = sheet.getDataRange().getValues();
+  var hit = 0;
+  for (var i = 1; i < values.length; i++) {
+    var rowDeal = values[i][1] ? String(values[i][1]) : '';
+    var sameDeal = dealId && rowDeal === String(dealId);
+    var samePerson = CheckinLogic.namesMatch(proName, values[i][5]) &&
+      CheckinLogic.studiosCompatible(studio, values[i][4]) &&
+      String(values[i][3] || '').toUpperCase() === String(location || '').toUpperCase();
+    if (sameDeal || samePerson) hit = i + 1;
+  }
+  if (!hit) return;
+  sheet.getRange(hit, 7).setValue(pdfUrl || '');
+  if (pdfFileId) sheet.getRange(hit, 9).setValue(pdfFileId);
+}
+
 function doneSet_() {
   var done = {};
   try {

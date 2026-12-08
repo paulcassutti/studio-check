@@ -183,7 +183,54 @@ function pdfInFolder_(folderId) {
   var files = driveList_(folderId);
   var hit = null;
   for (var i = 0; i < files.length; i++) {
-    if (files[i].mimeType === 'application/pdf' && /studio condition checklist/i.test(files[i].name || '')) hit = files[i];
+    var pdfName = files[i].name || '';
+    if (files[i].mimeType === 'application/pdf' && /studio condition checklist/i.test(pdfName) && pdfName.indexOf('(original') === -1) hit = files[i];
   }
   return hit ? (hit.webViewLink || fileUrl_(hit.id)) : '';
+}
+
+function findNamed_(folderId, name) {
+  var files = driveList_(folderId);
+  for (var i = 0; i < files.length; i++) {
+    if (files[i].name === name) return files[i];
+  }
+  return null;
+}
+
+function readJsonNamed_(folderId, name) {
+  var file = findNamed_(folderId, name);
+  if (!file) return null;
+  try {
+    return JSON.parse(driveBlob_(file.id).getDataAsString() || '');
+  } catch (err) {
+    return null;
+  }
+}
+
+function writeJsonNamed_(folderId, name, obj) {
+  var bytes = Utilities.newBlob(JSON.stringify(obj), 'application/json', name).getBytes();
+  var existing = findNamed_(folderId, name);
+  if (existing) {
+    if (driveAdvanced_()) {
+      Drive.Files.update({}, existing.id, Utilities.newBlob(bytes, 'application/json', name), { supportsAllDrives: true });
+    } else {
+      DriveApp.getFileById(existing.id).setContent(JSON.stringify(obj));
+    }
+    return existing.id;
+  }
+  var created = driveCreateFile_(folderId, name, 'application/json', bytes, name);
+  return created.id;
+}
+
+function archiveCanonicalPdf_(folderId, canonicalName, isoDate) {
+  var existing = findNamed_(folderId, canonicalName);
+  if (!existing) return '';
+  var names = driveList_(folderId).map(function (file) { return file.name; });
+  var prior = CheckinLogic.priorPdfName(canonicalName, isoDate, names);
+  if (driveAdvanced_()) {
+    Drive.Files.update({ name: prior }, existing.id, null, { supportsAllDrives: true });
+  } else {
+    DriveApp.getFileById(existing.id).setName(prior);
+  }
+  return prior;
 }

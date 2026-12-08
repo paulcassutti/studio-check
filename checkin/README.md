@@ -25,6 +25,18 @@ Add that page to the iPhone home screen. The icon opens the Apps Script URL dire
 
 A Pro drops off the upcoming list when that log has their Deal ID, or the Deal already has a **Pro Check-In** note.
 
+The first submit also writes `checklist.json` in the Pro’s folder. Later updates do not change that file.
+
+## Updates after move-in
+
+From **Completed Suite Check-In Forms**, a Pro who already has a check-in has an **Add update** button. Elizabeth uses it when IMAGE causes damage in an occupied suite, so the Pro is not charged at move-out.
+
+An update has a date (today, editable), one of the 11 checklist items or Other, unlimited photos with the same captions, a note, the preset “Damage caused by IMAGE Studios — Pro not responsible”, Elizabeth’s signature, and an optional Pro signature. The original walkthrough is not edited.
+
+Each update is a row on the **Updates** tab of IMAGE Pro Check-In Log, keyed by Deal ID, and a record in `updates.json` in the same Drive folder. Photos are named `Update 2026-12-07 01.jpg`, with the caption in the file description.
+
+Saving an update rebuilds the PDF as the original checklist plus an **Updates** section. The previous PDF is renamed `… (original YYYY-MM-DD).pdf`. The new file keeps the usual checklist name. The tracker HYPERLINK is pointed at that file. The PDF is attached to the Deal, with a note titled **Pro Check-In Update 08-Dec-2026**.
+
 ## Upcoming cards
 
 Two sources, one card per Deal:
@@ -93,7 +105,7 @@ If Gemini or Zoho is missing, the walk still saves to Drive. Captions stay blank
 
 1. Open [Google AI Studio](https://aistudio.google.com/apikey) as the same Google account, or any account, and create an API key.
 2. Paste it into `GEMINI_API_KEY`.
-3. The script calls `gemini-2.5-flash`, then `gemini-2.0-flash` if that model name is rejected. The prompt asks for one short factual line, such as "2-inch scratch on lower left of cabinet door".
+3. The script calls `gemini-3.5-flash-lite` first. If that model returns 404 or another error, it tries `gemini-2.5-flash`, then `gemini-2.0-flash`. The key is sent as the `x-goog-api-key` header. A response part may include `thoughtSignature`; only text parts become the caption. The prompt asks for one short factual line, such as "2-inch scratch on lower left of cabinet door".
 4. A failure, or no key, leaves the caption empty. The photo upload does not wait on it.
 
 ## Zoho client and refresh token

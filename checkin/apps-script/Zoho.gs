@@ -441,7 +441,7 @@ function noteDoneIds_(ids) {
   return found;
 }
 
-function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl) {
+function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl, noteTitle) {
   if (!zohoConfigured_()) return { ok: false, connected: false, notice: 'Zoho not connected' };
   var module = dealId ? 'Deals' : (contactId ? 'Contacts' : '');
   var id = dealId || contactId;
@@ -449,7 +449,7 @@ function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl) {
   var label = module === 'Deals' ? 'Deal' : 'Contact';
   try {
     zohoAttach_(module, id, pdfBlob);
-    zohoNote_(module, id, folderUrl, pdfUrl);
+    zohoNote_(module, id, folderUrl, pdfUrl, noteTitle);
     return { ok: true, connected: true, record: label, id: String(id) };
   } catch (err) {
     return { ok: false, connected: true, record: label, notice: publicError_(err) };
@@ -471,9 +471,10 @@ function zohoAttach_(module, id, blob) {
   });
 }
 
-function zohoNote_(module, id, folderUrl, pdfUrl) {
-  var content = 'Pro Check-In checklist saved.\nFolder: ' + (folderUrl || '') + '\nPDF: ' + (pdfUrl || '');
-  var body = { Note_Title: CheckinLogic.NOTE_TITLE, Note_Content: content };
+function zohoNote_(module, id, folderUrl, pdfUrl, noteTitle) {
+  var title = noteTitle || CheckinLogic.NOTE_TITLE;
+  var content = title + '\nFolder: ' + (folderUrl || '') + '\nPDF: ' + (pdfUrl || '');
+  var body = { Note_Title: title, Note_Content: content };
   try {
     zohoFetch_('/crm/v6/' + module + '/' + id + '/Notes', {
       method: 'post',

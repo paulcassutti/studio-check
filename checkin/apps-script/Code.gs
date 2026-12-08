@@ -109,11 +109,17 @@ function submitCheckin(payload) {
     });
     var ownerBlob = dataUrlBlob_(payload.ownerSig, 'Owner Signature.png');
     var proBlob = dataUrlBlob_(payload.proSig, 'Pro Signature.png');
+    var ownerFileId = '';
+    var proFileId = '';
     if (ownerBlob) {
-      try { driveCreateFile_(folder.folderId, 'Owner Signature.png', 'image/png', ownerBlob.getBytes(), 'IMAGE Owner Signature'); } catch (err) {}
+      try {
+        ownerFileId = driveCreateFile_(folder.folderId, 'Owner Signature.png', 'image/png', ownerBlob.getBytes(), 'IMAGE Owner Signature').id;
+      } catch (err) {}
     }
     if (proBlob) {
-      try { driveCreateFile_(folder.folderId, 'Pro Signature.png', 'image/png', proBlob.getBytes(), 'IMAGE Pro Signature'); } catch (err) {}
+      try {
+        proFileId = driveCreateFile_(folder.folderId, 'Pro Signature.png', 'image/png', proBlob.getBytes(), 'IMAGE Pro Signature').id;
+      } catch (err) {}
     }
     var pdfBlob = buildChecklistPdf_(form, payload.photos || [], payload.video || null, ownerBlob, proBlob);
     var pdfFile = driveCreateFile_(folder.folderId, pdfBlob.getName(), 'application/pdf', pdfBlob.getBytes(), 'Studio Condition Checklist');
@@ -130,6 +136,19 @@ function submitCheckin(payload) {
     } catch (err) {
       zoho = { ok: false, connected: zohoConfigured_(), notice: publicError_(err) };
     }
+    try {
+      if (CheckinLogic.shouldWriteSnapshot(findNamed_(folder.folderId, 'checklist.json'))) {
+        writeJsonNamed_(folder.folderId, 'checklist.json', {
+          version: 1,
+          savedAt: new Date().toISOString(),
+          form: form,
+          photos: payload.photos || [],
+          video: payload.video || null,
+          ownerFileId: ownerFileId,
+          proFileId: proFileId
+        });
+      }
+    } catch (err) {}
     try {
       appendLog_({
         dealId: form.dealId,
@@ -150,6 +169,137 @@ function submitCheckin(payload) {
       folderUrl: folder.folderUrl,
       folderName: folder.folderName,
       folderId: folder.folderId,
+      tracker: tracker,
+      zoho: zoho
+    };
+  } catch (err) {
+    return { ok: false, error: publicError_(err) };
+  }
+}
+
+function submitUpdate(payload) {
+  try {
+    payload = payload || {};
+    var update = payload.update || {};
+    var name = update.name || '';
+    var folder = ensureFolder({
+      location: update.location,
+      studio: update.studio,
+      proName: name,
+      folderId: payload.folderId || ''
+    });
+    if (!folder || folder.ok === false) {
+      return { ok: false, error: (folder && folder.error) || 'Could not open the Drive folder.' };
+    }
+    (payload.photos || []).forEach(function (photo) {
+      if (photo && photo.fileId) {
+        try { setFileDescription_(photo.fileId, photo.caption || ''); } catch (err) {}
+      }
+    });
+    var dateIso = CheckinLogic.isoDateOnly(update.date);
+    var ownerBlob = dataUrlBlob_(payload.ownerSig, 'Update ' + dateIso + ' owner.png');
+    var proBlob = dataUrlBlob_(payload.proSig, 'Update ' + dateIso + ' pro.png');
+    var ownerFileId = '';
+    var proFileId = '';
+    if (ownerBlob) {
+      ownerFileId = driveCreateFile_(folder.folderId, ownerBlob.getName(), 'image/png', ownerBlob.getBytes(), 'Update owner signature').id;
+    }
+    if (proBlob) {
+      proFileId = driveCreateFile_(folder.folderId, proBlob.getName(), 'image/png', proBlob.getBytes(), 'Update pro signature').id;
+    }
+    var record = {
+      date: dateIso,
+      itemId: update.itemId,
+      note: update.note || '',
+      imageCaused: !!update.imageCaused,
+      photos: (payload.photos || []).map(function (photo) {
+        return { fileId: photo.fileId, caption: photo.caption || '', name: photo.name || '' };
+      }),
+      ownerFileId: ownerFileId,
+      proFileId: proFileId,
+      savedAt: new Date().toISOString()
+    };
+    var stored = readJsonNamed_(folder.folderId, 'updates.json');
+    var updates = (stored && stored.updates) ? stored.updates : [];
+    updates = CheckinLogic.appendUpdate(updates, record);
+    writeJsonNamed_(folder.folderId, 'updates.json', { updates: updates });
+
+    var snap = readJsonNamed_(folder.folderId, 'checklist.json');
+    var form = snap && snap.form;
+    var origPhotos = (snap && snap.photos) || [];
+    var video = snap && snap.video;
+    var origOwner = null;
+    var origPro = null;
+    try { if (snap && snap.ownerFileId) origOwner = driveBlob_(snap.ownerFileId); } catch (err) {}
+    try { if (snap && snap.proFileId) origPro = driveBlob_(snap.proFileId); } catch (err) {}
+    if (!form) {
+      form = CheckinLogic.blankChecklist({
+        name: name,
+        studio: update.studio,
+        location: update.location,
+        dealId: update.dealId || '',
+        contactId: update.contactId || ''
+      }, dateIso);
+      form.notes = 'The original walkthrough file was kept and was not edited. This PDF adds later updates.';
+    }
+    var rendered = updates.map(function (item) {
+      var copy = {
+        date: item.date,
+        itemId: item.itemId,
+        note: item.note,
+        imageCaused: item.imageCaused,
+        photos: item.photos || []
+      };
+      try { if (item.ownerFileId) copy.ownerBlob = driveBlob_(item.ownerFileId); } catch (err) {}
+      try { if (item.proFileId) copy.proBlob = driveBlob_(item.proFileId); } catch (err) {}
+      return copy;
+    });
+    var canonical = CheckinLogic.pdfFileName(name, update.studio);
+    var priorName = archiveCanonicalPdf_(folder.folderId, canonical, dateIso);
+    var pdfBlob = buildChecklistPdf_(form, origPhotos, video, origOwner, origPro, rendered);
+    var pdfFile = driveCreateFile_(folder.folderId, pdfBlob.getName(), 'application/pdf', pdfBlob.getBytes(), 'Studio Condition Checklist with updates');
+    var pdfUrl = pdfFile.webViewLink || fileUrl_(pdfFile.id);
+    var tracker = { ok: false, warning: 'Tracker was not updated.' };
+    try {
+      tracker = writeTrackerLink_(update.location, name, update.studio, pdfUrl);
+    } catch (err) {
+      tracker = { ok: false, warning: publicError_(err) };
+    }
+    var noteTitle = CheckinLogic.updateNoteTitle(dateIso);
+    var zoho = { ok: false, connected: false, notice: 'Zoho not connected' };
+    try {
+      zoho = zohoRecordCheckin_(update.dealId, update.contactId, pdfBlob, folder.folderUrl, pdfUrl, noteTitle);
+    } catch (err) {
+      zoho = { ok: false, connected: zohoConfigured_(), notice: publicError_(err) };
+    }
+    try {
+      appendUpdateRow_({
+        dealId: update.dealId,
+        contactId: update.contactId,
+        location: update.location,
+        studio: update.studio,
+        proName: name,
+        updateDate: dateIso,
+        itemId: update.itemId,
+        itemTitle: CheckinLogic.updateItemTitle(update.itemId),
+        note: update.note || '',
+        imageCaused: !!update.imageCaused,
+        photoNames: (payload.photos || []).map(function (photo) { return photo.name; }).join(', '),
+        pdfUrl: pdfUrl,
+        folderId: folder.folderId
+      });
+      pointLogAtPdf_(update.dealId, update.location, update.studio, name, pdfUrl, pdfFile.id);
+    } catch (err) {}
+    return {
+      ok: true,
+      kind: 'update',
+      pdfUrl: pdfUrl,
+      pdfName: pdfBlob.getName(),
+      priorName: priorName,
+      folderUrl: folder.folderUrl,
+      folderName: folder.folderName,
+      folderId: folder.folderId,
+      noteTitle: noteTitle,
       tracker: tracker,
       zoho: zoho
     };
