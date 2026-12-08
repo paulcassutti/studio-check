@@ -1904,8 +1904,12 @@
   }
   render();
   loadHome();
+  // Post to window.top, not parent: Apps Script nests the app inside its own
+  // googleusercontent wrapper, which rejects messages sent to it ("Invalid window
+  // in postMessage handler"), so the GitHub Pages splash never hid. Stock Check
+  // does the same.
   try {
-    parent.postMessage({ type: 'checkin-ready' }, '*');
+    if (window.top && window.top !== window) window.top.postMessage({ type: 'checkin-ready' }, '*');
   } catch (err) {}
 
   window.__checkin = {
