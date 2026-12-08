@@ -745,6 +745,52 @@ var CheckinLogic = (function () {
   var ISSUED_REASONS = ['Pro requested', 'Replacement'];
   var HEATER_REASONS = ['Pro requested', 'Suite runs cold', 'Replacement'];
 
+  /* MM/dd/yyyy for a tracker cell. A Date at midnight in the script zone
+     shifts to the previous day when the spreadsheet zone is behind it. */
+  function trackerDateText(iso) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDateOnly(iso));
+    if (!match) return '';
+    return match[2] + '/' + match[3] + '/' + match[1];
+  }
+
+  /* The object submitted to the server. The phone used to copy a short list of
+     fields and drop proType and equipment, so the PDF and checklist.json
+     were saved without the equipment section. */
+  function submitFields(form) {
+    form = form || {};
+    ensureFormEquipment(form);
+    var equipment = {};
+    Object.keys(form.equipment || {}).forEach(function (id) {
+      equipment[id] = !!form.equipment[id];
+    });
+    var notes = {};
+    Object.keys(form.equipmentNotes || {}).forEach(function (id) {
+      notes[id] = form.equipmentNotes[id];
+    });
+    return {
+      dealId: form.dealId || '',
+      contactId: form.contactId || '',
+      eventId: form.eventId || '',
+      location: form.location || '',
+      studio: form.studio == null ? '' : String(form.studio),
+      proName: displayName(form),
+      proFirst: form.proFirst || '',
+      proLast: form.proLast || '',
+      moveInDate: isoDateOnly(form.moveInDate),
+      notes: form.notes || '',
+      ownerFirst: form.ownerFirst || '',
+      ownerLast: form.ownerLast || '',
+      items: form.items || {},
+      proType: form.proType || '',
+      equipment: equipment,
+      equipmentNotes: notes,
+      equipmentOther: (form.equipmentOther || []).map(function (row) {
+        return { id: row && row.id || '', label: clean(row && row.label) };
+      }).filter(function (row) { return row.label; }),
+      equipmentTouched: !!form.equipmentTouched
+    };
+  }
+
   function formatUsDate(iso) {
     var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDateOnly(iso));
     if (!match) return '';
@@ -1126,6 +1172,8 @@ var CheckinLogic = (function () {
     REMOVED_REASONS: REMOVED_REASONS,
     ISSUED_REASONS: ISSUED_REASONS,
     HEATER_REASONS: HEATER_REASONS,
+    trackerDateText: trackerDateText,
+    submitFields: submitFields,
     formatUsDate: formatUsDate,
     equipmentChangeSentence: equipmentChangeSentence,
     equipmentChangeLabel: equipmentChangeLabel,

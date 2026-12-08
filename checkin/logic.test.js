@@ -458,4 +458,28 @@ assert.strictEqual(L.linkDecision('', 'https://drive.google.com/a'), 'write');
 assert.strictEqual(L.linkDecision('https://drive.google.com/a', 'https://drive.google.com/a'), 'same');
 assert.strictEqual(L.linkDecision('https://drive.google.com/old', 'https://drive.google.com/a'), 'conflict');
 
+assert.strictEqual(L.trackerDateText('2026-12-07'), '12/07/2026');
+assert.strictEqual(L.trackerDateText('2026-01-02'), '01/02/2026');
+assert.strictEqual(L.trackerDateText(''), '');
+
+var equipForm = L.blankChecklist({ name: 'Sam Rivera', studio: '108', location: 'STJ', proType: 'hair' }, '2026-12-07');
+equipForm.proType = 'hair';
+equipForm.equipment = L.defaultEquipment('hair', 'STJ');
+equipForm.equipment.heater = true;
+equipForm.equipmentTouched = true;
+equipForm.equipmentNotes.mirror = 'Kept the Pro mirror';
+equipForm.equipment.mirror = false;
+var sent = L.submitFields(equipForm);
+assert.strictEqual(sent.proType, 'hair');
+assert.strictEqual(sent.moveInDate, '2026-12-07');
+assert.strictEqual(sent.equipment.chair, true);
+assert.strictEqual(sent.equipment.heater, true);
+assert.strictEqual(sent.equipment.mirror, false);
+assert.strictEqual(sent.equipmentNotes.mirror, 'Kept the Pro mirror');
+assert.ok(!sent.equipment.cart);
+var sentLines = L.equipmentLines(sent);
+assert.ok(sentLines.some(function (line) { return line.id === 'chair' && line.provided; }));
+assert.ok(sentLines.some(function (line) { return line.id === 'heater' && line.provided; }));
+assert.strictEqual(L.proTypeLabel(sent.proType), 'Hair Stylist');
+
 console.log('logic.test.js: ' + 'ok');

@@ -80,9 +80,7 @@ function readTracker_(location) {
       moveOutPdf = CheckinLogic.extractHyperlink(formulas[found.moveOut][c]) || CheckinLogic.extractHyperlink(values[found.moveOut][c]);
     }
     var moveOutRaw = found.moveOutDate >= 0 ? values[found.moveOutDate][c] : '';
-    var moveOutDate = moveOutRaw instanceof Date
-      ? Utilities.formatDate(moveOutRaw, Session.getScriptTimeZone(), 'yyyy-MM-dd')
-      : String(moveOutRaw == null ? '' : moveOutRaw);
+    var moveOutDate = readTrackerDate_(moveOutRaw, spreadsheetZone_(sheet));
     columns.push({
       column: c + 1,
       studio: values[found.studio][c],
@@ -152,21 +150,43 @@ function writeTrackerLink_(location, proName, studio, pdfUrl, moveInIso) {
   };
 }
 
+function spreadsheetZone_(sheet) {
+  try {
+    var zone = sheet.getParent().getSpreadsheetTimeZone();
+    if (zone) return zone;
+  } catch (err) {}
+  return Session.getScriptTimeZone();
+}
+
+function readTrackerDate_(raw, zone) {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return Utilities.formatDate(raw, zone, 'yyyy-MM-dd');
+  }
+  return String(raw == null ? '' : raw);
+}
+
+/* Parse MM/dd/yyyy in the spreadsheet's zone. new Date(y, m-1, d) is midnight
+   in the script zone (New York). A sheet two hours behind then shows the
+   previous calendar day, which is how 07-Dec-2026 became 12/06/2026. */
+function writeTrackerDate_(cell, iso, zone) {
+  var text = CheckinLogic.trackerDateText(iso);
+  if (!text) return;
+  cell.setValue(Utilities.parseDate(text, zone, 'MM/dd/yyyy'));
+}
+
 function writeTrackerMoveIn_(sheet, moveInRow, column, moveInIso, location, proName, rowLabel) {
   var label = rowLabel || 'Move-In Date';
   if (moveInRow == null || moveInRow < 0) {
     return { status: 'missing-row', warning: 'The tracker has no ' + label + ' row, so the date was not written.' };
   }
+  var zone = spreadsheetZone_(sheet);
   var cell = sheet.getRange(moveInRow + 1, column);
   var raw = cell.getValue();
-  var existing = raw instanceof Date
-    ? Utilities.formatDate(raw, Session.getScriptTimeZone(), 'yyyy-MM-dd')
-    : String(raw == null ? '' : raw);
+  var existing = readTrackerDate_(raw, zone);
   var decision = CheckinLogic.moveInDecision(existing, moveInIso);
   var a1 = cell.getA1Notation();
   if (decision === 'write') {
-    var p = String(moveInIso).slice(0, 10).split('-');
-    cell.setValue(new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+    writeTrackerDate_(cell, moveInIso, zone);
     return { status: 'written', cell: a1 };
   }
   if (decision === 'conflict') {

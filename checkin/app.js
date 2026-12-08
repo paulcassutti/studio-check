@@ -1906,21 +1906,7 @@
     state.submitting = true;
     render();
     var payload = {
-      form: {
-        dealId: form.dealId,
-        contactId: form.contactId,
-        eventId: form.eventId,
-        location: form.location,
-        studio: form.studio,
-        proName: L.displayName(form),
-        proFirst: form.proFirst,
-        proLast: form.proLast,
-        moveInDate: form.moveInDate,
-        notes: form.notes,
-        ownerFirst: form.ownerFirst,
-        ownerLast: form.ownerLast,
-        items: form.items
-      },
+      form: L.submitFields(form),
       photos: state.photos.map(function (p) {
         return { itemId: p.itemId, fileId: p.fileId, caption: p.caption, name: p.name };
       }),
