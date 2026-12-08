@@ -96,6 +96,24 @@ button.tap:active { background: var(--wash); }
 .card-source { display: block; margin-top: 8px; font-size: 15px; font-weight: 700; color: var(--pink); }
 
 .loc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.type-col { display: grid; gap: 8px; margin-top: 8px; }
+.type-col .loc { font-size: 18px; }
+.equip {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid #dedede;
+  background: #fff;
+  text-align: left;
+  font-size: 17px;
+  font-weight: 800;
+}
+.equip.on { background: #010101; color: #fff; border-color: #010101; }
+.change-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.change-name { grid-column: 1 / -1; margin: 8px 0 0; font-weight: 800; }
 .loc, .btn {
   min-height: 64px;
   border: 0;
@@ -547,6 +565,19 @@ var CheckinLogic = (function () {
   var CHECKIN_ROW_LABEL = 'Check-In Checklist';
   var NOTE_TITLE = 'Pro Check-In';
   var UPDATE_PRESET = 'Damage caused by IMAGE Studios — Pro not responsible';
+  var EQUIPMENT = [
+    { id: 'chair', label: 'Styling chair' },
+    { id: 'mirror', label: 'Mirror' },
+    { id: 'bowl', label: 'Shampoo bowl' },
+    { id: 'colorbar', label: 'Color bar' },
+    { id: 'cart', label: 'Rolling cart', jaxOnly: true },
+    { id: 'sink', label: 'Cabinet with hand sink' },
+    { id: 'heater', label: 'Space heater' }
+  ];
+  var PRO_TYPES = [
+    { id: 'hair', label: 'Hair Stylist' },
+    { id: 'esthetician', label: 'Esthetician/Other' }
+  ];
   var PHOTOS_FOLDER_NAME = 'Pro Check-In Photos';
   var TENANT_WINDOW_DAYS = 30;
   var MOVEIN_WINDOW_DAYS = 14;
@@ -857,7 +888,8 @@ var CheckinLogic = (function () {
         studio: row.studio == null ? '' : String(row.studio),
         moveInDate: '',
         eventId: '',
-        source: ''
+        source: '',
+        proType: row.proType || ''
       };
     }
     function fill(card, row) {
@@ -868,6 +900,7 @@ var CheckinLogic = (function () {
       if (!card.studio && row.studio != null && String(row.studio) !== '') card.studio = String(row.studio);
       if (!card.firstName && row.firstName) card.firstName = row.firstName;
       if (!card.lastName && row.lastName) card.lastName = row.lastName;
+      if (!card.proType && row.proType) card.proType = row.proType;
     }
     (events || []).forEach(function (row) {
       if (row.dealId && done[String(row.dealId)]) return;
@@ -954,8 +987,140 @@ var CheckinLogic = (function () {
       ownerFirst: 'Elizabeth',
       ownerLast: 'Cassutti',
       items: items,
-      sourceLabel: (prefill && prefill.label) || ''
+      sourceLabel: (prefill && prefill.label) || '',
+      proType: (prefill && prefill.proType) || '',
+      equipment: {},
+      equipmentNotes: {},
+      equipmentOther: [],
+      equipmentTouched: false
     };
+  }
+
+  function withEquipmentDefaults(form) {
+    if (form.proType && form.location && !form.equipmentTouched) {
+      form.equipment = defaultEquipment(form.proType, form.location);
+    }
+    return form;
+  }
+
+  function equipmentCatalog(location) {
+    return EQUIPMENT.filter(function (item) {
+      return !item.jaxOnly || location === 'JAX';
+    });
+  }
+
+  function defaultEquipment(proType, location) {
+    var checked = {};
+    equipmentCatalog(location).forEach(function (item) {
+      if (proType === 'hair') {
+        checked[item.id] = item.id === 'chair' || item.id === 'mirror' || item.id === 'bowl' || item.id === 'colorbar' || (item.id === 'cart' && location === 'JAX');
+      } else if (proType === 'esthetician' || proType === 'other') {
+        checked[item.id] = item.id === 'sink';
+      } else {
+        checked[item.id] = false;
+      }
+      if (item.id === 'heater') checked[item.id] = false;
+    });
+    return checked;
+  }
+
+  function proTypeFromText(value) {
+    var text = clean(value).toLowerCase();
+    if (!text) return '';
+    if (/esthet|aesthetic|facial|skin care|lash|brow|wax/.test(text) || text === 'other' || text === 'esthetician/other') return 'esthetician';
+    if (/hair|stylist|barber|colorist/.test(text)) return 'hair';
+    return '';
+  }
+
+  function proTypeLabel(id) {
+    if (id === 'hair') return 'Hair Stylist';
+    if (id === 'esthetician' || id === 'other') return 'Esthetician/Other';
+    return '';
+  }
+
+  function ensureFormEquipment(form) {
+    if (!form.equipment) form.equipment = {};
+    if (!form.equipmentNotes) form.equipmentNotes = {};
+    if (!form.equipmentOther) form.equipmentOther = [];
+    if (form.equipmentTouched == null) form.equipmentTouched = false;
+    if (form.proType === 'other') form.proType = 'esthetician';
+    if (!form.proType) form.proType = '';
+    return form;
+  }
+
+  function equipmentLines(form) {
+    ensureFormEquipment(form);
+    var defaults = defaultEquipment(form.proType, form.location);
+    var lines = equipmentCatalog(form.location).map(function (item) {
+      var provided = !!form.equipment[item.id];
+      var isDefault = !!defaults[item.id];
+      return {
+        id: item.id,
+        label: item.label,
+        provided: provided,
+        isDefault: isDefault,
+        note: (!provided && isDefault) ? clean(form.equipmentNotes[item.id]) : ''
+      };
+    });
+    (form.equipmentOther || []).forEach(function (row) {
+      var label = clean(row && row.label);
+      if (!label) return;
+      lines.push({ id: row.id || label, label: label, provided: true, custom: true, note: '' });
+    });
+    return lines;
+  }
+
+  function currentEquipment(form, updates) {
+    var lines = equipmentLines(form).map(function (line) {
+      return { id: line.id, label: line.label, provided: line.provided, custom: !!line.custom };
+    });
+    (updates || []).forEach(function (update) {
+      if (!update || update.kind !== 'equipment') return;
+      (update.changes || []).forEach(function (change) {
+        var provided = change.action === 'issued';
+        if (change.customLabel) {
+          var label = clean(change.customLabel);
+          var found = null;
+          lines.forEach(function (line) {
+            if (line.custom && line.label.toLowerCase() === label.toLowerCase()) found = line;
+          });
+          if (provided) {
+            if (found) found.provided = true;
+            else lines.push({ id: 'custom:' + label.toLowerCase(), label: label, provided: true, custom: true });
+          } else if (found) found.provided = false;
+          return;
+        }
+        var hit = null;
+        lines.forEach(function (line) {
+          if (line.id === change.itemId) hit = line;
+        });
+        if (hit) hit.provided = provided;
+        else if (provided) {
+          var known = null;
+          EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) known = item; });
+          if (known && !(known.jaxOnly && form.location !== 'JAX')) {
+            lines.push({ id: known.id, label: known.label, provided: true, custom: false });
+          }
+        }
+      });
+    });
+    return lines;
+  }
+
+  function equipmentSummary(lines, proType) {
+    var have = (lines || []).filter(function (line) { return line.provided; }).map(function (line) { return line.label; });
+    var list = have.length ? have.join(', ') : 'None';
+    var type = proTypeLabel(proType);
+    return type ? type + ': ' + list : list;
+  }
+
+  function equipmentChangeLabel(change) {
+    var name = change.customLabel ? clean(change.customLabel) : '';
+    if (!name) {
+      EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) name = item.label; });
+    }
+    if (change.action === 'removed') return name + ' removed / returned';
+    return name + ' issued';
   }
 
   function answeredCount(items) {
@@ -974,6 +1139,7 @@ var CheckinLogic = (function () {
     if (!form.location || !LOCATIONS[form.location]) errors.push('Choose JAX or STJ.');
     if (!isoDateOnly(form.moveInDate)) errors.push('Add the move-in date.');
     if (!clean(form.ownerFirst) && !clean(form.ownerLast)) errors.push('Add the owner name.');
+    if (!proTypeLabel(form.proType)) errors.push('Choose Hair Stylist or Esthetician/Other.');
     var missing = ITEMS.filter(function (item) {
       var row = form.items && form.items[item.id];
       return !row || CHOICES.indexOf(row.choice) === -1;
@@ -1049,13 +1215,25 @@ var CheckinLogic = (function () {
     update = update || {};
     extras = extras || {};
     if (!isoDateOnly(update.date)) errors.push('Add the date.');
-    if (!updateItemTitle(update.itemId)) errors.push('Choose an item.');
+    if (update.kind === 'equipment') {
+      if (!update.changes || !update.changes.length) errors.push('Mark at least one item as issued or removed.');
+    } else if (!updateItemTitle(update.itemId)) errors.push('Choose an item.');
     if (!extras.ownerSigned) errors.push('Elizabeth’s signature is required.');
     return errors;
   }
 
   function describeUpdate(update) {
     update = update || {};
+    if (update.kind === 'equipment') {
+      var changes = update.changes || [];
+      return {
+        heading: 'Equipment change — ' + formatPdfDate(update.date),
+        item: changes.map(equipmentChangeLabel).join('; '),
+        preset: '',
+        note: clean(update.note),
+        photos: update.photos || []
+      };
+    }
     return {
       heading: 'Update — ' + formatPdfDate(update.date),
       item: updateItemTitle(update.itemId),
@@ -1092,6 +1270,8 @@ var CheckinLogic = (function () {
     CHECKIN_ROW_LABEL: CHECKIN_ROW_LABEL,
     NOTE_TITLE: NOTE_TITLE,
     UPDATE_PRESET: UPDATE_PRESET,
+    EQUIPMENT: EQUIPMENT,
+    PRO_TYPES: PRO_TYPES,
     PHOTOS_FOLDER_NAME: PHOTOS_FOLDER_NAME,
     TENANT_WINDOW_DAYS: TENANT_WINDOW_DAYS,
     MOVEIN_WINDOW_DAYS: MOVEIN_WINDOW_DAYS,
@@ -1142,6 +1322,16 @@ var CheckinLogic = (function () {
     describeUpdate: describeUpdate,
     appendUpdate: appendUpdate,
     shouldWriteSnapshot: shouldWriteSnapshot,
+    withEquipmentDefaults: withEquipmentDefaults,
+    equipmentCatalog: equipmentCatalog,
+    defaultEquipment: defaultEquipment,
+    proTypeFromText: proTypeFromText,
+    proTypeLabel: proTypeLabel,
+    ensureFormEquipment: ensureFormEquipment,
+    equipmentLines: equipmentLines,
+    currentEquipment: currentEquipment,
+    equipmentSummary: equipmentSummary,
+    equipmentChangeLabel: equipmentChangeLabel,
     displayName: displayName,
     extractHyperlink: extractHyperlink,
     clean: clean
@@ -1620,6 +1810,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       '<textarea id="notes">' + esc(form.notes) + '</textarea></div>' +
       generalHtml() +
       videoHtml() +
+      equipmentHtml(form) +
       signatureBlock('owner', 'IMAGE Owner', 'ownerFirst', 'ownerLast', form.ownerFirst, form.ownerLast, state.ownerSig) +
       signatureBlock('pro', 'IMAGE Pro', 'proFirst', 'proLast', form.proFirst, form.proLast, state.proSig) +
       errors +
@@ -1702,6 +1893,37 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       status + '</section>';
   }
 
+  function equipmentHtml(form) {
+    L.ensureFormEquipment(form);
+    var types = L.PRO_TYPES.map(function (type) {
+      var on = form.proType === type.id ? ' on' : '';
+      return '<button type="button" class="loc' + on + '" data-action="pro-type" data-type="' + type.id + '">' + esc(type.label) + '</button>';
+    }).join('');
+    var defaults = L.defaultEquipment(form.proType, form.location);
+    var boxes = L.equipmentCatalog(form.location).map(function (item) {
+      var on = !!(form.equipment && form.equipment[item.id]);
+      var note = '';
+      if (form.proType && defaults[item.id] && !on) {
+        note = '<label class="details-label" for="equip-note-' + item.id + '">Why it is not staying</label>' +
+          '<textarea id="equip-note-' + item.id + '" data-equip-note="' + item.id + '" placeholder="Mirror removed to storage at Pro\'s request">' +
+          esc((form.equipmentNotes && form.equipmentNotes[item.id]) || '') + '</textarea>';
+      }
+      return '<button type="button" class="equip' + (on ? ' on' : '') + '" data-action="equip-toggle" data-item="' + item.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        (on ? '☑ ' : '☐ ') + esc(item.label) + '</button>' + note;
+    }).join('');
+    var others = (form.equipmentOther || []).map(function (row) {
+      return '<div class="field"><label for="other-' + esc(row.id) + '">Other item</label>' +
+        '<input id="other-' + esc(row.id) + '" data-equip-other="' + esc(row.id) + '" type="text" value="' + esc(row.label || '') + '">' +
+        '<button type="button" class="linkish" data-action="remove-other" data-id="' + esc(row.id) + '">Remove</button></div>';
+    }).join('');
+    return '<section class="item" id="equipment"><h2>Equipment Provided with Suite</h2>' +
+      '<p class="desc">Checked items stay with the studio. Space heater starts unchecked. Rolling cart is only at JAX.</p>' +
+      '<div class="type-col">' + types + '</div>' +
+      (form.proType ? '<div class="equip-list">' + boxes + '</div>' + others +
+        '<button type="button" class="btn secondary block" data-action="add-other">Add other item</button>' : '') +
+      '</section>';
+  }
+
   function signatureBlock(key, title, firstId, lastId, first, last, dataUrl) {
     var hint = dataUrl ? ' hidden' : '';
     return '<section class="item sig-card"><h2>' + title + '</h2>' +
@@ -1713,6 +1935,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       '<div class="pad-wrap"><canvas data-sig="' + key + '"></canvas>' +
       '<div class="pad-hint"' + hint + '>Sign with a finger</div></div>' +
       '<button type="button" class="linkish" data-action="clear-sig" data-sig="' + key + '">Clear signature</button></section>';
+  }
+
+  function equipmentChangeHtml(update) {
+    var changes = update.changes || [];
+    function actionOf(id) {
+      var found = '';
+      changes.forEach(function (change) { if (change.itemId === id) found = change.action; });
+      return found;
+    }
+    var rows = L.equipmentCatalog(update.location).map(function (item) {
+      var action = actionOf(item.id);
+      return '<p class="change-name">' + esc(item.label) + '</p>' +
+        '<div class="change-row">' +
+        '<button type="button" class="choice ok' + (action === 'issued' ? ' on' : '') + '" data-action="equip-change" data-item="' + item.id + '" data-change="issued">Issued</button>' +
+        '<button type="button" class="choice issues' + (action === 'removed' ? ' on' : '') + '" data-action="equip-change" data-item="' + item.id + '" data-change="removed">Removed / returned</button>' +
+        '</div>';
+    }).join('');
+    return '<p class="section-label">Equipment change</p>' +
+      '<p class="desc">Space heater is here for both Pro types. Issued adds it. Removed / returned takes it back.</p>' +
+      rows +
+      '<div class="field"><label for="updateNote">Note</label>' +
+      '<textarea id="updateNote">' + esc(update.note || '') + '</textarea></div>';
   }
 
   function updateHtml() {
@@ -1730,8 +1974,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       '<div class="who"><strong class="wrap">' + esc(update.name || 'Update') + '</strong><span>' +
       esc((update.location || '') + (update.studio ? ' · Studio ' + update.studio : '')) + '</span></div></div></div>' +
       '<p class="lede">This is added after the move-in. The original checklist is left as it was.</p>' +
+      '<div class="type-col">' +
+      '<button type="button" class="loc' + (update.kind !== 'equipment' ? ' on' : '') + '" data-action="update-kind" data-kind="condition">Condition</button>' +
+      '<button type="button" class="loc' + (update.kind === 'equipment' ? ' on' : '') + '" data-action="update-kind" data-kind="equipment">Equipment change</button>' +
+      '</div>' +
       '<div class="field"><label for="updateDate">Date</label>' +
       '<input id="updateDate" type="date" value="' + esc(update.date || '') + '"></div>' +
+      (update.kind === 'equipment' ? equipmentChangeHtml(update) : (
       '<p class="section-label">Item</p>' + picks +
       '<section class="item" id="item-update"><h2>Photos</h2>' +
       '<p class="desc">Unlimited. Captions are editable.</p>' +
@@ -1741,7 +1990,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       '<div class="field"><label for="updateNote">Note</label>' +
       '<textarea id="updateNote">' + esc(update.note || '') + '</textarea></div>' +
       '<button type="button" class="toggle-preset' + (update.imageCaused ? ' on' : '') + '" data-action="toggle-image" aria-pressed="' + (update.imageCaused ? 'true' : 'false') + '">' +
-      esc(L.UPDATE_PRESET) + '</button>' +
+      esc(L.UPDATE_PRESET) + '</button>')) +
       signatureBlock('owner', 'IMAGE Owner', 'ownerFirst', 'ownerLast', 'Elizabeth', 'Cassutti', state.ownerSig) +
       '<p class="lede">Elizabeth’s signature is required. The Pro can sign too, on this phone.</p>' +
       signatureBlock('pro', 'IMAGE Pro', 'proFirst', 'proLast', L.splitName(update.name || '').first, L.splitName(update.name || '').last, state.proSig) +
@@ -1817,6 +2066,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       '<div class="block"><h3>Notes</h3><p class="details">' + esc(form.notes || '') + '</p></div>' +
       '<div class="block"><h3>Pics of Studio</h3>' + (generalFigs ? '<div class="thumbs">' + generalFigs + '</div>' : '<p class="fine">None</p>') + '</div>' +
       '<div class="block"><h3>Video of Studio</h3><p class="details">' + (video ? esc(video.name || 'Video of Studio') : 'None') + '</p></div>' +
+      equipmentPaper(form) +
       '<div class="block"><h3>IMAGE Owner Name</h3>' +
       kv('First Name', form.ownerFirst) + kv('Last Name', form.ownerLast) +
       '<p class="fine">IMAGE Owner Signature</p>' +
@@ -1826,7 +2076,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       kv('First Name', proFirst) + kv('Last Name', proLast) +
       '<p class="fine">IMAGE Pro Signature</p>' +
       (proSig ? '<img class="sign-img" src="' + esc(proSig) + '" alt="Pro signature">' : '<p class="fine">Not signed</p>') +
-      '</div>' + updatesSection(extras.updates);
+      '</div>' + updatesSection(extras.updates) + currentEquipmentPaper(form, extras.updates);
+  }
+
+  function equipmentPaper(form) {
+    if (!form || !L.proTypeLabel(form.proType)) return '';
+    L.ensureFormEquipment(form);
+    var lines = L.equipmentLines(form).map(function (line) {
+      var note = line.note ? ' — ' + line.note : '';
+      return '<p class="marks">' + (line.provided ? '☑' : '☐') + ' ' + esc(line.label) + esc(note) + '</p>';
+    }).join('');
+    return '<div class="block equip-paper"><h3>Equipment Provided with Suite</h3>' +
+      '<p class="details"><b>Pro type</b><br>' + esc(L.proTypeLabel(form.proType)) + '</p>' + lines + '</div>';
+  }
+
+  function currentEquipmentPaper(form, updates) {
+    if (!form || !L.proTypeLabel(form.proType)) return '';
+    var summary = L.equipmentSummary(L.currentEquipment(form, updates || []), form.proType);
+    return '<div class="block equip-current"><h3>Current equipment</h3><p class="details">' + esc(summary) + '</p></div>';
   }
 
   function updatesSection(updates) {
@@ -1988,6 +2255,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
     L.ITEMS.forEach(function (item) {
       form.items[item.id].choice = 'ok';
     });
+    form.proType = 'esthetician';
+    form.equipment = L.defaultEquipment('esthetician', form.location);
     form.notes = 'Move-in walkthrough. No damage noted.';
     return form;
   }
@@ -2002,6 +2271,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       itemId: '',
       note: '',
       imageCaused: false,
+      kind: 'condition',
+      changes: [],
       location: state.directoryLocation,
       studio: row.studio,
       name: row.name,
@@ -2042,6 +2313,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
         itemId: update.itemId,
         note: update.note,
         imageCaused: !!update.imageCaused,
+        kind: update.kind || 'condition',
+        changes: update.changes || [],
         location: update.location,
         studio: update.studio,
         name: update.name,
@@ -2064,6 +2337,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
         itemId: update.itemId,
         note: update.note,
         imageCaused: !!update.imageCaused,
+        kind: update.kind || 'condition',
+        changes: update.changes || [],
         photos: photos,
         ownerSig: state.ownerSig,
         proSig: state.proSig
@@ -2084,7 +2359,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
   }
 
   function begin(prefill) {
-    state.form = L.blankChecklist(prefill, today());
+    state.form = L.withEquipmentDefaults(L.blankChecklist(prefill, today()));
     state.photos = [];
     state.video = null;
     state.ownerSig = '';
@@ -2699,8 +2974,57 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       render({ top: true });
     } else if (action === 'set-location') {
       state.form.location = btn.getAttribute('data-location');
+      L.ensureFormEquipment(state.form);
+      if (!state.form.equipmentTouched && state.form.proType) {
+        state.form.equipment = L.defaultEquipment(state.form.proType, state.form.location);
+      }
+      if (state.form.location !== 'JAX') delete state.form.equipment.cart;
       saveDraft();
       flushWaiting();
+      render();
+    } else if (action === 'pro-type') {
+      L.ensureFormEquipment(state.form);
+      state.form.proType = btn.getAttribute('data-type');
+      state.form.equipment = L.defaultEquipment(state.form.proType, state.form.location);
+      state.form.equipmentNotes = {};
+      state.form.equipmentTouched = false;
+      saveDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'equip-toggle') {
+      L.ensureFormEquipment(state.form);
+      var equipId = btn.getAttribute('data-item');
+      state.form.equipment[equipId] = !state.form.equipment[equipId];
+      state.form.equipmentTouched = true;
+      if (state.form.equipment[equipId]) delete state.form.equipmentNotes[equipId];
+      saveDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'add-other') {
+      L.ensureFormEquipment(state.form);
+      state.form.equipmentOther.push({ id: uid(), label: '' });
+      state.form.equipmentTouched = true;
+      saveDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'remove-other') {
+      var otherId = btn.getAttribute('data-id');
+      state.form.equipmentOther = (state.form.equipmentOther || []).filter(function (row) { return row.id !== otherId; });
+      saveDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'update-kind') {
+      if (!state.update) return;
+      state.update.kind = btn.getAttribute('data-kind');
+      if (state.update.kind !== 'equipment') state.update.changes = [];
+      saveUpdateDraft();
+      render();
+    } else if (action === 'equip-change') {
+      if (!state.update) return;
+      var changeId = btn.getAttribute('data-item');
+      var changeAction = btn.getAttribute('data-change');
+      var kept = (state.update.changes || []).filter(function (change) { return change.itemId !== changeId; });
+      var previous = null;
+      (state.update.changes || []).forEach(function (change) { if (change.itemId === changeId) previous = change; });
+      if (!previous || previous.action !== changeAction) kept.push({ itemId: changeId, action: changeAction });
+      state.update.changes = kept;
+      saveUpdateDraft();
       render();
     } else if (action === 'choice') {
       setChoice(btn.getAttribute('data-item'), btn.getAttribute('data-choice'));

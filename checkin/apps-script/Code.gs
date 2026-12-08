@@ -83,7 +83,8 @@ function getHome() {
       studio: card.studio || '',
       moveInDate: card.moveInDate || '',
       source: card.source || '',
-      label: card.label || ''
+      label: card.label || '',
+      proType: card.proType || ''
     };
   });
   return { ok: true, zohoConnected: true, upcoming: cards, notice: notice };
@@ -130,9 +131,10 @@ function submitCheckin(payload) {
     } catch (err) {
       tracker = { ok: false, warning: publicError_(err) };
     }
+    var equipmentText = CheckinLogic.equipmentSummary(CheckinLogic.currentEquipment(form, []), form.proType);
     var zoho = { ok: false, connected: false, notice: 'Zoho not connected' };
     try {
-      zoho = zohoRecordCheckin_(form.dealId, form.contactId, pdfBlob, folder.folderUrl, pdfUrl);
+      zoho = zohoRecordCheckin_(form.dealId, form.contactId, pdfBlob, folder.folderUrl, pdfUrl, '', equipmentText);
     } catch (err) {
       zoho = { ok: false, connected: zohoConfigured_(), notice: publicError_(err) };
     }
@@ -159,7 +161,8 @@ function submitCheckin(payload) {
         pdfUrl: pdfUrl,
         folderUrl: folder.folderUrl,
         pdfFileId: pdfFile.id,
-        folderId: folder.folderId
+        folderId: folder.folderId,
+        equipment: equipmentText
       });
     } catch (err) {}
     return {
@@ -212,6 +215,8 @@ function submitUpdate(payload) {
       itemId: update.itemId,
       note: update.note || '',
       imageCaused: !!update.imageCaused,
+      kind: update.kind || 'condition',
+      changes: update.changes || [],
       photos: (payload.photos || []).map(function (photo) {
         return { fileId: photo.fileId, caption: photo.caption || '', name: photo.name || '' };
       }),
@@ -248,6 +253,8 @@ function submitUpdate(payload) {
         itemId: item.itemId,
         note: item.note,
         imageCaused: item.imageCaused,
+        kind: item.kind,
+        changes: item.changes || [],
         photos: item.photos || []
       };
       try { if (item.ownerFileId) copy.ownerBlob = driveBlob_(item.ownerFileId); } catch (err) {}
@@ -266,9 +273,10 @@ function submitUpdate(payload) {
       tracker = { ok: false, warning: publicError_(err) };
     }
     var noteTitle = CheckinLogic.updateNoteTitle(dateIso);
+    var equipmentText = CheckinLogic.equipmentSummary(CheckinLogic.currentEquipment(form, updates), form.proType);
     var zoho = { ok: false, connected: false, notice: 'Zoho not connected' };
     try {
-      zoho = zohoRecordCheckin_(update.dealId, update.contactId, pdfBlob, folder.folderUrl, pdfUrl, noteTitle);
+      zoho = zohoRecordCheckin_(update.dealId, update.contactId, pdfBlob, folder.folderUrl, pdfUrl, noteTitle, equipmentText);
     } catch (err) {
       zoho = { ok: false, connected: zohoConfigured_(), notice: publicError_(err) };
     }
@@ -289,6 +297,7 @@ function submitUpdate(payload) {
         folderId: folder.folderId
       });
       pointLogAtPdf_(update.dealId, update.location, update.studio, name, pdfUrl, pdfFile.id);
+      writeEquipmentOnLog_(update.dealId, update.location, update.studio, name, equipmentText);
     } catch (err) {}
     return {
       ok: true,

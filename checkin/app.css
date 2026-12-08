@@ -85,6 +85,24 @@ button.tap:active { background: var(--wash); }
 .card-source { display: block; margin-top: 8px; font-size: 15px; font-weight: 700; color: var(--pink); }
 
 .loc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.type-col { display: grid; gap: 8px; margin-top: 8px; }
+.type-col .loc { font-size: 18px; }
+.equip {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid #dedede;
+  background: #fff;
+  text-align: left;
+  font-size: 17px;
+  font-weight: 800;
+}
+.equip.on { background: #010101; color: #fff; border-color: #010101; }
+.change-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.change-name { grid-column: 1 / -1; margin: 8px 0 0; font-weight: 800; }
 .loc, .btn {
   min-height: 64px;
   border: 0;

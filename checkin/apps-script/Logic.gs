@@ -113,6 +113,19 @@ var CheckinLogic = (function () {
   var CHECKIN_ROW_LABEL = 'Check-In Checklist';
   var NOTE_TITLE = 'Pro Check-In';
   var UPDATE_PRESET = 'Damage caused by IMAGE Studios — Pro not responsible';
+  var EQUIPMENT = [
+    { id: 'chair', label: 'Styling chair' },
+    { id: 'mirror', label: 'Mirror' },
+    { id: 'bowl', label: 'Shampoo bowl' },
+    { id: 'colorbar', label: 'Color bar' },
+    { id: 'cart', label: 'Rolling cart', jaxOnly: true },
+    { id: 'sink', label: 'Cabinet with hand sink' },
+    { id: 'heater', label: 'Space heater' }
+  ];
+  var PRO_TYPES = [
+    { id: 'hair', label: 'Hair Stylist' },
+    { id: 'esthetician', label: 'Esthetician/Other' }
+  ];
   var PHOTOS_FOLDER_NAME = 'Pro Check-In Photos';
   var TENANT_WINDOW_DAYS = 30;
   var MOVEIN_WINDOW_DAYS = 14;
@@ -423,7 +436,8 @@ var CheckinLogic = (function () {
         studio: row.studio == null ? '' : String(row.studio),
         moveInDate: '',
         eventId: '',
-        source: ''
+        source: '',
+        proType: row.proType || ''
       };
     }
     function fill(card, row) {
@@ -434,6 +448,7 @@ var CheckinLogic = (function () {
       if (!card.studio && row.studio != null && String(row.studio) !== '') card.studio = String(row.studio);
       if (!card.firstName && row.firstName) card.firstName = row.firstName;
       if (!card.lastName && row.lastName) card.lastName = row.lastName;
+      if (!card.proType && row.proType) card.proType = row.proType;
     }
     (events || []).forEach(function (row) {
       if (row.dealId && done[String(row.dealId)]) return;
@@ -520,8 +535,140 @@ var CheckinLogic = (function () {
       ownerFirst: 'Elizabeth',
       ownerLast: 'Cassutti',
       items: items,
-      sourceLabel: (prefill && prefill.label) || ''
+      sourceLabel: (prefill && prefill.label) || '',
+      proType: (prefill && prefill.proType) || '',
+      equipment: {},
+      equipmentNotes: {},
+      equipmentOther: [],
+      equipmentTouched: false
     };
+  }
+
+  function withEquipmentDefaults(form) {
+    if (form.proType && form.location && !form.equipmentTouched) {
+      form.equipment = defaultEquipment(form.proType, form.location);
+    }
+    return form;
+  }
+
+  function equipmentCatalog(location) {
+    return EQUIPMENT.filter(function (item) {
+      return !item.jaxOnly || location === 'JAX';
+    });
+  }
+
+  function defaultEquipment(proType, location) {
+    var checked = {};
+    equipmentCatalog(location).forEach(function (item) {
+      if (proType === 'hair') {
+        checked[item.id] = item.id === 'chair' || item.id === 'mirror' || item.id === 'bowl' || item.id === 'colorbar' || (item.id === 'cart' && location === 'JAX');
+      } else if (proType === 'esthetician' || proType === 'other') {
+        checked[item.id] = item.id === 'sink';
+      } else {
+        checked[item.id] = false;
+      }
+      if (item.id === 'heater') checked[item.id] = false;
+    });
+    return checked;
+  }
+
+  function proTypeFromText(value) {
+    var text = clean(value).toLowerCase();
+    if (!text) return '';
+    if (/esthet|aesthetic|facial|skin care|lash|brow|wax/.test(text) || text === 'other' || text === 'esthetician/other') return 'esthetician';
+    if (/hair|stylist|barber|colorist/.test(text)) return 'hair';
+    return '';
+  }
+
+  function proTypeLabel(id) {
+    if (id === 'hair') return 'Hair Stylist';
+    if (id === 'esthetician' || id === 'other') return 'Esthetician/Other';
+    return '';
+  }
+
+  function ensureFormEquipment(form) {
+    if (!form.equipment) form.equipment = {};
+    if (!form.equipmentNotes) form.equipmentNotes = {};
+    if (!form.equipmentOther) form.equipmentOther = [];
+    if (form.equipmentTouched == null) form.equipmentTouched = false;
+    if (form.proType === 'other') form.proType = 'esthetician';
+    if (!form.proType) form.proType = '';
+    return form;
+  }
+
+  function equipmentLines(form) {
+    ensureFormEquipment(form);
+    var defaults = defaultEquipment(form.proType, form.location);
+    var lines = equipmentCatalog(form.location).map(function (item) {
+      var provided = !!form.equipment[item.id];
+      var isDefault = !!defaults[item.id];
+      return {
+        id: item.id,
+        label: item.label,
+        provided: provided,
+        isDefault: isDefault,
+        note: (!provided && isDefault) ? clean(form.equipmentNotes[item.id]) : ''
+      };
+    });
+    (form.equipmentOther || []).forEach(function (row) {
+      var label = clean(row && row.label);
+      if (!label) return;
+      lines.push({ id: row.id || label, label: label, provided: true, custom: true, note: '' });
+    });
+    return lines;
+  }
+
+  function currentEquipment(form, updates) {
+    var lines = equipmentLines(form).map(function (line) {
+      return { id: line.id, label: line.label, provided: line.provided, custom: !!line.custom };
+    });
+    (updates || []).forEach(function (update) {
+      if (!update || update.kind !== 'equipment') return;
+      (update.changes || []).forEach(function (change) {
+        var provided = change.action === 'issued';
+        if (change.customLabel) {
+          var label = clean(change.customLabel);
+          var found = null;
+          lines.forEach(function (line) {
+            if (line.custom && line.label.toLowerCase() === label.toLowerCase()) found = line;
+          });
+          if (provided) {
+            if (found) found.provided = true;
+            else lines.push({ id: 'custom:' + label.toLowerCase(), label: label, provided: true, custom: true });
+          } else if (found) found.provided = false;
+          return;
+        }
+        var hit = null;
+        lines.forEach(function (line) {
+          if (line.id === change.itemId) hit = line;
+        });
+        if (hit) hit.provided = provided;
+        else if (provided) {
+          var known = null;
+          EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) known = item; });
+          if (known && !(known.jaxOnly && form.location !== 'JAX')) {
+            lines.push({ id: known.id, label: known.label, provided: true, custom: false });
+          }
+        }
+      });
+    });
+    return lines;
+  }
+
+  function equipmentSummary(lines, proType) {
+    var have = (lines || []).filter(function (line) { return line.provided; }).map(function (line) { return line.label; });
+    var list = have.length ? have.join(', ') : 'None';
+    var type = proTypeLabel(proType);
+    return type ? type + ': ' + list : list;
+  }
+
+  function equipmentChangeLabel(change) {
+    var name = change.customLabel ? clean(change.customLabel) : '';
+    if (!name) {
+      EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) name = item.label; });
+    }
+    if (change.action === 'removed') return name + ' removed / returned';
+    return name + ' issued';
   }
 
   function answeredCount(items) {
@@ -540,6 +687,7 @@ var CheckinLogic = (function () {
     if (!form.location || !LOCATIONS[form.location]) errors.push('Choose JAX or STJ.');
     if (!isoDateOnly(form.moveInDate)) errors.push('Add the move-in date.');
     if (!clean(form.ownerFirst) && !clean(form.ownerLast)) errors.push('Add the owner name.');
+    if (!proTypeLabel(form.proType)) errors.push('Choose Hair Stylist or Esthetician/Other.');
     var missing = ITEMS.filter(function (item) {
       var row = form.items && form.items[item.id];
       return !row || CHOICES.indexOf(row.choice) === -1;
@@ -615,13 +763,25 @@ var CheckinLogic = (function () {
     update = update || {};
     extras = extras || {};
     if (!isoDateOnly(update.date)) errors.push('Add the date.');
-    if (!updateItemTitle(update.itemId)) errors.push('Choose an item.');
+    if (update.kind === 'equipment') {
+      if (!update.changes || !update.changes.length) errors.push('Mark at least one item as issued or removed.');
+    } else if (!updateItemTitle(update.itemId)) errors.push('Choose an item.');
     if (!extras.ownerSigned) errors.push('Elizabeth’s signature is required.');
     return errors;
   }
 
   function describeUpdate(update) {
     update = update || {};
+    if (update.kind === 'equipment') {
+      var changes = update.changes || [];
+      return {
+        heading: 'Equipment change — ' + formatPdfDate(update.date),
+        item: changes.map(equipmentChangeLabel).join('; '),
+        preset: '',
+        note: clean(update.note),
+        photos: update.photos || []
+      };
+    }
     return {
       heading: 'Update — ' + formatPdfDate(update.date),
       item: updateItemTitle(update.itemId),
@@ -658,6 +818,8 @@ var CheckinLogic = (function () {
     CHECKIN_ROW_LABEL: CHECKIN_ROW_LABEL,
     NOTE_TITLE: NOTE_TITLE,
     UPDATE_PRESET: UPDATE_PRESET,
+    EQUIPMENT: EQUIPMENT,
+    PRO_TYPES: PRO_TYPES,
     PHOTOS_FOLDER_NAME: PHOTOS_FOLDER_NAME,
     TENANT_WINDOW_DAYS: TENANT_WINDOW_DAYS,
     MOVEIN_WINDOW_DAYS: MOVEIN_WINDOW_DAYS,
@@ -708,6 +870,16 @@ var CheckinLogic = (function () {
     describeUpdate: describeUpdate,
     appendUpdate: appendUpdate,
     shouldWriteSnapshot: shouldWriteSnapshot,
+    withEquipmentDefaults: withEquipmentDefaults,
+    equipmentCatalog: equipmentCatalog,
+    defaultEquipment: defaultEquipment,
+    proTypeFromText: proTypeFromText,
+    proTypeLabel: proTypeLabel,
+    ensureFormEquipment: ensureFormEquipment,
+    equipmentLines: equipmentLines,
+    currentEquipment: currentEquipment,
+    equipmentSummary: equipmentSummary,
+    equipmentChangeLabel: equipmentChangeLabel,
     displayName: displayName,
     extractHyperlink: extractHyperlink,
     clean: clean

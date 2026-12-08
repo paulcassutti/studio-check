@@ -301,4 +301,63 @@ assert.strictEqual(JSON.stringify(original), before);
 assert.strictEqual(L.shouldWriteSnapshot(null), true);
 assert.strictEqual(L.shouldWriteSnapshot({ id: 'already' }), false);
 
+assert.deepStrictEqual(L.PRO_TYPES.map(function (type) { return type.label; }), ['Hair Stylist', 'Esthetician/Other']);
+assert.strictEqual(L.proTypeLabel('esthetician'), 'Esthetician/Other');
+assert.strictEqual(L.proTypeLabel('other'), 'Esthetician/Other');
+assert.strictEqual(L.proTypeFromText('Esthetician'), 'esthetician');
+assert.strictEqual(L.proTypeFromText('Other'), 'esthetician');
+assert.strictEqual(L.proTypeFromText('Hair Stylist'), 'hair');
+
+var jaxIds = L.equipmentCatalog('JAX').map(function (item) { return item.id; });
+var stjIds = L.equipmentCatalog('STJ').map(function (item) { return item.id; });
+assert.ok(jaxIds.indexOf('cart') !== -1);
+assert.ok(stjIds.indexOf('cart') === -1);
+assert.ok(jaxIds.indexOf('heater') !== -1);
+assert.ok(stjIds.indexOf('heater') !== -1);
+
+var hairJax = L.defaultEquipment('hair', 'JAX');
+var hairStj = L.defaultEquipment('hair', 'STJ');
+var skinJax = L.defaultEquipment('esthetician', 'JAX');
+var skinStj = L.defaultEquipment('esthetician', 'STJ');
+assert.strictEqual(hairJax.chair, true);
+assert.strictEqual(hairJax.mirror, true);
+assert.strictEqual(hairJax.cart, true);
+assert.strictEqual(hairJax.heater, false);
+assert.strictEqual(hairJax.sink, false);
+assert.strictEqual(hairStj.cart, undefined);
+assert.strictEqual(hairStj.heater, false);
+assert.strictEqual(hairStj.chair, true);
+assert.strictEqual(skinJax.sink, true);
+assert.strictEqual(skinJax.heater, false);
+assert.strictEqual(skinJax.chair, false);
+assert.strictEqual(skinStj.sink, true);
+assert.strictEqual(skinStj.heater, false);
+assert.strictEqual(skinStj.cart, undefined);
+
+var stjForm = L.blankChecklist({ name: 'Katy Eason', studio: '102', location: 'STJ', proType: 'hair' }, '2026-12-01');
+stjForm.equipment = L.defaultEquipment('hair', 'STJ');
+var stjLines = L.equipmentLines(stjForm);
+assert.ok(!stjLines.some(function (line) { return line.id === 'cart'; }));
+assert.strictEqual(stjLines.filter(function (line) { return line.id === 'heater'; })[0].provided, false);
+
+var jaxForm = L.blankChecklist({ name: 'Mirabela Coats', studio: '104', location: 'JAX', proType: 'hair' }, '2026-12-01');
+jaxForm.equipment = L.defaultEquipment('hair', 'JAX');
+jaxForm.equipment.mirror = false;
+jaxForm.equipmentNotes.mirror = "Mirror removed to storage at Pro's request";
+var rolled = L.currentEquipment(jaxForm, [{
+  kind: 'equipment',
+  changes: [
+    { itemId: 'heater', action: 'issued' },
+    { itemId: 'mirror', action: 'removed' }
+  ]
+}]);
+var summary = L.equipmentSummary(rolled, 'hair');
+assert.strictEqual(summary.indexOf('Hair Stylist: '), 0);
+assert.ok(summary.indexOf('Space heater') !== -1);
+assert.ok(summary.indexOf('Styling chair') !== -1);
+assert.ok(summary.indexOf('Rolling cart') !== -1);
+assert.ok(summary.indexOf('Mirror') === -1);
+assert.ok(summary.indexOf('Cabinet with hand sink') === -1);
+assert.strictEqual(L.equipmentSummary(L.currentEquipment(stjForm, []), 'esthetician').indexOf('Esthetician/Other: '), 0);
+
 console.log('logic.test.js: ' + 'ok');

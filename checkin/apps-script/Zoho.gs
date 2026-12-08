@@ -350,6 +350,37 @@ function hydrate_(rows) {
       if (!row.location) row.location = locationOf_(studio.location);
     }
   });
+  attachProTypes_(rows);
+}
+
+function proTypeFromRecord_(record) {
+  if (!record) return '';
+  var pattern = /profession|service_type|type_of_service|pro_type|specialty|occupation/i;
+  var keys = Object.keys(record);
+  for (var i = 0; i < keys.length; i++) {
+    if (!pattern.test(keys[i])) continue;
+    var value = record[keys[i]];
+    if (value && typeof value === 'object') value = value.name || value.display_value || '';
+    var typed = CheckinLogic.proTypeFromText(value);
+    if (typed) return typed;
+  }
+  return '';
+}
+
+function attachProTypes_(rows) {
+  var contactIds = [];
+  var dealIds = [];
+  rows.forEach(function (row) {
+    if (row.contactId && contactIds.indexOf(row.contactId) === -1) contactIds.push(row.contactId);
+    if (row.dealId && dealIds.indexOf(row.dealId) === -1) dealIds.push(row.dealId);
+  });
+  var fields = 'Profession,Service_Type,Type_of_Service,Pro_Type,Specialty,Occupation';
+  var contacts = fetchRecords_('Contacts', contactIds, fields);
+  var deals = fetchRecords_('Deals', dealIds, fields);
+  rows.forEach(function (row) {
+    var typed = proTypeFromRecord_(contacts[row.contactId]) || proTypeFromRecord_(deals[row.dealId]);
+    if (typed) row.proType = typed;
+  });
 }
 
 function fetchRecords_(module, ids, fields) {
@@ -441,7 +472,7 @@ function noteDoneIds_(ids) {
   return found;
 }
 
-function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl, noteTitle) {
+function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl, noteTitle, equipmentSummary) {
   if (!zohoConfigured_()) return { ok: false, connected: false, notice: 'Zoho not connected' };
   var module = dealId ? 'Deals' : (contactId ? 'Contacts' : '');
   var id = dealId || contactId;
@@ -449,7 +480,7 @@ function zohoRecordCheckin_(dealId, contactId, pdfBlob, folderUrl, pdfUrl, noteT
   var label = module === 'Deals' ? 'Deal' : 'Contact';
   try {
     zohoAttach_(module, id, pdfBlob);
-    zohoNote_(module, id, folderUrl, pdfUrl, noteTitle);
+    zohoNote_(module, id, folderUrl, pdfUrl, noteTitle, equipmentSummary);
     return { ok: true, connected: true, record: label, id: String(id) };
   } catch (err) {
     return { ok: false, connected: true, record: label, notice: publicError_(err) };
@@ -471,9 +502,10 @@ function zohoAttach_(module, id, blob) {
   });
 }
 
-function zohoNote_(module, id, folderUrl, pdfUrl, noteTitle) {
+function zohoNote_(module, id, folderUrl, pdfUrl, noteTitle, equipmentSummary) {
   var title = noteTitle || CheckinLogic.NOTE_TITLE;
   var content = title + '\nFolder: ' + (folderUrl || '') + '\nPDF: ' + (pdfUrl || '');
+  if (equipmentSummary) content += '\nEquipment: ' + equipmentSummary;
   var body = { Note_Title: title, Note_Content: content };
   try {
     zohoFetch_('/crm/v6/' + module + '/' + id + '/Notes', {

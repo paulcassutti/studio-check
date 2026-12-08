@@ -61,6 +61,7 @@ function buildChecklistPdf_(form, photos, video, ownerBlob, proBlob, updates) {
     videoHead.setBold(true);
     videoHead.setSpacingBefore(12);
     body.appendParagraph(video && video.name ? video.name : 'None');
+    appendEquipmentList_(body, form);
 
     var ownerHead = body.appendParagraph('IMAGE Owner Name');
     ownerHead.setBold(true);
@@ -81,6 +82,7 @@ function buildChecklistPdf_(form, photos, video, ownerBlob, proBlob, updates) {
     proSig.setBold(true);
     appendSignature_(body, proBlob);
     appendUpdates_(body, updates);
+    appendCurrentEquipment_(body, form, updates);
 
     doc.saveAndClose();
     var pdf = DriveApp.getFileById(doc.getId()).getAs('application/pdf');
@@ -89,6 +91,28 @@ function buildChecklistPdf_(form, photos, video, ownerBlob, proBlob, updates) {
   } finally {
     try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (err) {}
   }
+}
+
+function appendEquipmentList_(body, form) {
+  if (!form || !CheckinLogic.proTypeLabel(form.proType)) return;
+  var head = body.appendParagraph('Equipment Provided with Suite');
+  head.setBold(true);
+  head.setSpacingBefore(14);
+  body.appendParagraph('Pro type: ' + CheckinLogic.proTypeLabel(form.proType));
+  CheckinLogic.equipmentLines(form).forEach(function (line) {
+    var text = (line.provided ? '☑ ' : '☐ ') + line.label;
+    if (line.note) text += ' — ' + line.note;
+    body.appendParagraph(text);
+  });
+}
+
+function appendCurrentEquipment_(body, form, updates) {
+  if (!form || !CheckinLogic.proTypeLabel(form.proType)) return;
+  var summary = CheckinLogic.equipmentSummary(CheckinLogic.currentEquipment(form, updates || []), form.proType);
+  var head = body.appendParagraph('Current equipment');
+  head.setBold(true);
+  head.setSpacingBefore(14);
+  body.appendParagraph(summary);
 }
 
 function appendUpdates_(body, updates) {

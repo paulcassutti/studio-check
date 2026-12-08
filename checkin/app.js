@@ -466,6 +466,7 @@
       '<textarea id="notes">' + esc(form.notes) + '</textarea></div>' +
       generalHtml() +
       videoHtml() +
+      equipmentHtml(form) +
       signatureBlock('owner', 'IMAGE Owner', 'ownerFirst', 'ownerLast', form.ownerFirst, form.ownerLast, state.ownerSig) +
       signatureBlock('pro', 'IMAGE Pro', 'proFirst', 'proLast', form.proFirst, form.proLast, state.proSig) +
       errors +
@@ -548,6 +549,37 @@
       status + '</section>';
   }
 
+  function equipmentHtml(form) {
+    L.ensureFormEquipment(form);
+    var types = L.PRO_TYPES.map(function (type) {
+      var on = form.proType === type.id ? ' on' : '';
+      return '<button type="button" class="loc' + on + '" data-action="pro-type" data-type="' + type.id + '">' + esc(type.label) + '</button>';
+    }).join('');
+    var defaults = L.defaultEquipment(form.proType, form.location);
+    var boxes = L.equipmentCatalog(form.location).map(function (item) {
+      var on = !!(form.equipment && form.equipment[item.id]);
+      var note = '';
+      if (form.proType && defaults[item.id] && !on) {
+        note = '<label class="details-label" for="equip-note-' + item.id + '">Why it is not staying</label>' +
+          '<textarea id="equip-note-' + item.id + '" data-equip-note="' + item.id + '" placeholder="Mirror removed to storage at Pro\'s request">' +
+          esc((form.equipmentNotes && form.equipmentNotes[item.id]) || '') + '</textarea>';
+      }
+      return '<button type="button" class="equip' + (on ? ' on' : '') + '" data-action="equip-toggle" data-item="' + item.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        (on ? '☑ ' : '☐ ') + esc(item.label) + '</button>' + note;
+    }).join('');
+    var others = (form.equipmentOther || []).map(function (row) {
+      return '<div class="field"><label for="other-' + esc(row.id) + '">Other item</label>' +
+        '<input id="other-' + esc(row.id) + '" data-equip-other="' + esc(row.id) + '" type="text" value="' + esc(row.label || '') + '">' +
+        '<button type="button" class="linkish" data-action="remove-other" data-id="' + esc(row.id) + '">Remove</button></div>';
+    }).join('');
+    return '<section class="item" id="equipment"><h2>Equipment Provided with Suite</h2>' +
+      '<p class="desc">Checked items stay with the studio. Space heater starts unchecked. Rolling cart is only at JAX.</p>' +
+      '<div class="type-col">' + types + '</div>' +
+      (form.proType ? '<div class="equip-list">' + boxes + '</div>' + others +
+        '<button type="button" class="btn secondary block" data-action="add-other">Add other item</button>' : '') +
+      '</section>';
+  }
+
   function signatureBlock(key, title, firstId, lastId, first, last, dataUrl) {
     var hint = dataUrl ? ' hidden' : '';
     return '<section class="item sig-card"><h2>' + title + '</h2>' +
@@ -559,6 +591,28 @@
       '<div class="pad-wrap"><canvas data-sig="' + key + '"></canvas>' +
       '<div class="pad-hint"' + hint + '>Sign with a finger</div></div>' +
       '<button type="button" class="linkish" data-action="clear-sig" data-sig="' + key + '">Clear signature</button></section>';
+  }
+
+  function equipmentChangeHtml(update) {
+    var changes = update.changes || [];
+    function actionOf(id) {
+      var found = '';
+      changes.forEach(function (change) { if (change.itemId === id) found = change.action; });
+      return found;
+    }
+    var rows = L.equipmentCatalog(update.location).map(function (item) {
+      var action = actionOf(item.id);
+      return '<p class="change-name">' + esc(item.label) + '</p>' +
+        '<div class="change-row">' +
+        '<button type="button" class="choice ok' + (action === 'issued' ? ' on' : '') + '" data-action="equip-change" data-item="' + item.id + '" data-change="issued">Issued</button>' +
+        '<button type="button" class="choice issues' + (action === 'removed' ? ' on' : '') + '" data-action="equip-change" data-item="' + item.id + '" data-change="removed">Removed / returned</button>' +
+        '</div>';
+    }).join('');
+    return '<p class="section-label">Equipment change</p>' +
+      '<p class="desc">Space heater is here for both Pro types. Issued adds it. Removed / returned takes it back.</p>' +
+      rows +
+      '<div class="field"><label for="updateNote">Note</label>' +
+      '<textarea id="updateNote">' + esc(update.note || '') + '</textarea></div>';
   }
 
   function updateHtml() {
@@ -576,8 +630,13 @@
       '<div class="who"><strong class="wrap">' + esc(update.name || 'Update') + '</strong><span>' +
       esc((update.location || '') + (update.studio ? ' · Studio ' + update.studio : '')) + '</span></div></div></div>' +
       '<p class="lede">This is added after the move-in. The original checklist is left as it was.</p>' +
+      '<div class="type-col">' +
+      '<button type="button" class="loc' + (update.kind !== 'equipment' ? ' on' : '') + '" data-action="update-kind" data-kind="condition">Condition</button>' +
+      '<button type="button" class="loc' + (update.kind === 'equipment' ? ' on' : '') + '" data-action="update-kind" data-kind="equipment">Equipment change</button>' +
+      '</div>' +
       '<div class="field"><label for="updateDate">Date</label>' +
       '<input id="updateDate" type="date" value="' + esc(update.date || '') + '"></div>' +
+      (update.kind === 'equipment' ? equipmentChangeHtml(update) : (
       '<p class="section-label">Item</p>' + picks +
       '<section class="item" id="item-update"><h2>Photos</h2>' +
       '<p class="desc">Unlimited. Captions are editable.</p>' +
@@ -587,7 +646,7 @@
       '<div class="field"><label for="updateNote">Note</label>' +
       '<textarea id="updateNote">' + esc(update.note || '') + '</textarea></div>' +
       '<button type="button" class="toggle-preset' + (update.imageCaused ? ' on' : '') + '" data-action="toggle-image" aria-pressed="' + (update.imageCaused ? 'true' : 'false') + '">' +
-      esc(L.UPDATE_PRESET) + '</button>' +
+      esc(L.UPDATE_PRESET) + '</button>')) +
       signatureBlock('owner', 'IMAGE Owner', 'ownerFirst', 'ownerLast', 'Elizabeth', 'Cassutti', state.ownerSig) +
       '<p class="lede">Elizabeth’s signature is required. The Pro can sign too, on this phone.</p>' +
       signatureBlock('pro', 'IMAGE Pro', 'proFirst', 'proLast', L.splitName(update.name || '').first, L.splitName(update.name || '').last, state.proSig) +
@@ -663,6 +722,7 @@
       '<div class="block"><h3>Notes</h3><p class="details">' + esc(form.notes || '') + '</p></div>' +
       '<div class="block"><h3>Pics of Studio</h3>' + (generalFigs ? '<div class="thumbs">' + generalFigs + '</div>' : '<p class="fine">None</p>') + '</div>' +
       '<div class="block"><h3>Video of Studio</h3><p class="details">' + (video ? esc(video.name || 'Video of Studio') : 'None') + '</p></div>' +
+      equipmentPaper(form) +
       '<div class="block"><h3>IMAGE Owner Name</h3>' +
       kv('First Name', form.ownerFirst) + kv('Last Name', form.ownerLast) +
       '<p class="fine">IMAGE Owner Signature</p>' +
@@ -672,7 +732,24 @@
       kv('First Name', proFirst) + kv('Last Name', proLast) +
       '<p class="fine">IMAGE Pro Signature</p>' +
       (proSig ? '<img class="sign-img" src="' + esc(proSig) + '" alt="Pro signature">' : '<p class="fine">Not signed</p>') +
-      '</div>' + updatesSection(extras.updates);
+      '</div>' + updatesSection(extras.updates) + currentEquipmentPaper(form, extras.updates);
+  }
+
+  function equipmentPaper(form) {
+    if (!form || !L.proTypeLabel(form.proType)) return '';
+    L.ensureFormEquipment(form);
+    var lines = L.equipmentLines(form).map(function (line) {
+      var note = line.note ? ' — ' + line.note : '';
+      return '<p class="marks">' + (line.provided ? '☑' : '☐') + ' ' + esc(line.label) + esc(note) + '</p>';
+    }).join('');
+    return '<div class="block equip-paper"><h3>Equipment Provided with Suite</h3>' +
+      '<p class="details"><b>Pro type</b><br>' + esc(L.proTypeLabel(form.proType)) + '</p>' + lines + '</div>';
+  }
+
+  function currentEquipmentPaper(form, updates) {
+    if (!form || !L.proTypeLabel(form.proType)) return '';
+    var summary = L.equipmentSummary(L.currentEquipment(form, updates || []), form.proType);
+    return '<div class="block equip-current"><h3>Current equipment</h3><p class="details">' + esc(summary) + '</p></div>';
   }
 
   function updatesSection(updates) {
@@ -834,6 +911,8 @@
     L.ITEMS.forEach(function (item) {
       form.items[item.id].choice = 'ok';
     });
+    form.proType = 'esthetician';
+    form.equipment = L.defaultEquipment('esthetician', form.location);
     form.notes = 'Move-in walkthrough. No damage noted.';
     return form;
   }
@@ -848,6 +927,8 @@
       itemId: '',
       note: '',
       imageCaused: false,
+      kind: 'condition',
+      changes: [],
       location: state.directoryLocation,
       studio: row.studio,
       name: row.name,
@@ -888,6 +969,8 @@
         itemId: update.itemId,
         note: update.note,
         imageCaused: !!update.imageCaused,
+        kind: update.kind || 'condition',
+        changes: update.changes || [],
         location: update.location,
         studio: update.studio,
         name: update.name,
@@ -910,6 +993,8 @@
         itemId: update.itemId,
         note: update.note,
         imageCaused: !!update.imageCaused,
+        kind: update.kind || 'condition',
+        changes: update.changes || [],
         photos: photos,
         ownerSig: state.ownerSig,
         proSig: state.proSig
@@ -930,7 +1015,7 @@
   }
 
   function begin(prefill) {
-    state.form = L.blankChecklist(prefill, today());
+    state.form = L.withEquipmentDefaults(L.blankChecklist(prefill, today()));
     state.photos = [];
     state.video = null;
     state.ownerSig = '';
@@ -1545,8 +1630,57 @@
       render({ top: true });
     } else if (action === 'set-location') {
       state.form.location = btn.getAttribute('data-location');
+      L.ensureFormEquipment(state.form);
+      if (!state.form.equipmentTouched && state.form.proType) {
+        state.form.equipment = L.defaultEquipment(state.form.proType, state.form.location);
+      }
+      if (state.form.location !== 'JAX') delete state.form.equipment.cart;
       saveDraft();
       flushWaiting();
+      render();
+    } else if (action === 'pro-type') {
+      L.ensureFormEquipment(state.form);
+      state.form.proType = btn.getAttribute('data-type');
+      state.form.equipment = L.defaultEquipment(state.form.proType, state.form.location);
+      state.form.equipmentNotes = {};
+      state.form.equipmentTouched = false;
+      saveDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'equip-toggle') {
+      L.ensureFormEquipment(state.form);
+      var equipId = btn.getAttribute('data-item');
+      state.form.equipment[equipId] = !state.form.equipment[equipId];
+      state.form.equipmentTouched = true;
+      if (state.form.equipment[equipId]) delete state.form.equipmentNotes[equipId];
+      saveDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'add-other') {
+      L.ensureFormEquipment(state.form);
+      state.form.equipmentOther.push({ id: uid(), label: '' });
+      state.form.equipmentTouched = true;
+      saveDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'remove-other') {
+      var otherId = btn.getAttribute('data-id');
+      state.form.equipmentOther = (state.form.equipmentOther || []).filter(function (row) { return row.id !== otherId; });
+      saveDraft();
+      render({ scrollTo: '#equipment' });
+    } else if (action === 'update-kind') {
+      if (!state.update) return;
+      state.update.kind = btn.getAttribute('data-kind');
+      if (state.update.kind !== 'equipment') state.update.changes = [];
+      saveUpdateDraft();
+      render();
+    } else if (action === 'equip-change') {
+      if (!state.update) return;
+      var changeId = btn.getAttribute('data-item');
+      var changeAction = btn.getAttribute('data-change');
+      var kept = (state.update.changes || []).filter(function (change) { return change.itemId !== changeId; });
+      var previous = null;
+      (state.update.changes || []).forEach(function (change) { if (change.itemId === changeId) previous = change; });
+      if (!previous || previous.action !== changeAction) kept.push({ itemId: changeId, action: changeAction });
+      state.update.changes = kept;
+      saveUpdateDraft();
       render();
     } else if (action === 'choice') {
       setChoice(btn.getAttribute('data-item'), btn.getAttribute('data-choice'));

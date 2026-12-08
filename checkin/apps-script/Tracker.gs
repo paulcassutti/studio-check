@@ -165,8 +165,11 @@ function appendLog_(row) {
     row.pdfUrl || '',
     row.folderUrl || '',
     row.pdfFileId || '',
-    row.folderId || ''
+    row.folderId || '',
+    row.equipment || ''
   ]);
+  var sheet = logSheet_();
+  if (sheet.getRange(1, 11).getValue() !== 'equipment') sheet.getRange(1, 11).setValue('equipment');
 }
 
 function logRows_() {
@@ -235,6 +238,23 @@ function pointLogAtPdf_(dealId, location, studio, proName, pdfUrl, pdfFileId) {
   if (!hit) return;
   sheet.getRange(hit, 7).setValue(pdfUrl || '');
   if (pdfFileId) sheet.getRange(hit, 9).setValue(pdfFileId);
+}
+
+function writeEquipmentOnLog_(dealId, location, studio, proName, summary) {
+  var sheet = openLog_();
+  if (!sheet) return;
+  if (sheet.getRange(1, 11).getValue() !== 'equipment') sheet.getRange(1, 11).setValue('equipment');
+  var values = sheet.getDataRange().getValues();
+  var hit = 0;
+  for (var i = 1; i < values.length; i++) {
+    var rowDeal = values[i][1] ? String(values[i][1]) : '';
+    var sameDeal = dealId && rowDeal === String(dealId);
+    var samePerson = CheckinLogic.namesMatch(proName, values[i][5]) &&
+      CheckinLogic.studiosCompatible(studio, values[i][4]) &&
+      String(values[i][3] || '').toUpperCase() === String(location || '').toUpperCase();
+    if (sameDeal || samePerson) hit = i + 1;
+  }
+  if (hit) sheet.getRange(hit, 11).setValue(summary || '');
 }
 
 function doneSet_() {
