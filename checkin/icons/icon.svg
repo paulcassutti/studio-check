@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pro Check-In. White field, IMAGE pink #DD1D8A, inset rounded border like the other app icons. Clipboard, three rows, some boxes checked. No text. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#FFFFFF"/>
+  <rect x="54" y="54" width="404" height="404" rx="92" fill="none" stroke="#DD1D8A" stroke-width="28"/>
+  <rect x="156" y="158" width="200" height="230" rx="28" fill="#FFFFFF" stroke="#DD1D8A" stroke-width="22"/>
+  <rect x="214" y="136" width="84" height="40" rx="12" fill="#DD1D8A"/>
+  <rect x="184" y="198" width="36" height="36" rx="8" fill="#DD1D8A"/>
+  <path d="M193 216 L200 224 L212 208" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M236 214 C258 206 270 226 292 214 C308 206 318 210 332 216" fill="none" stroke="#DD1D8A" stroke-width="12" stroke-linecap="round"/>
+  <rect x="184" y="258" width="36" height="36" rx="8" fill="none" stroke="#DD1D8A" stroke-width="6"/>
+  <path d="M236 276 C254 268 266 284 286 276 C300 270 308 274 318 278" fill="none" stroke="#DD1D8A" stroke-width="12" stroke-linecap="round"/>
+  <rect x="184" y="318" width="36" height="36" rx="8" fill="#DD1D8A"/>
+  <path d="M193 336 L200 344 L212 328" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M236 336 C256 328 270 348 292 334 C310 324 320 332 334 338" fill="none" stroke="#DD1D8A" stroke-width="12" stroke-linecap="round"/>
+</svg>
