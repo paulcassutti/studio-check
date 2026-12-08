@@ -415,13 +415,15 @@ var CheckinLogic = (function () {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(want)) return 'skip';
     var have = clean(existing);
     if (!have) return 'write';
-    var haveIso = isoDateOnly(have);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(haveIso)) {
-      var us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(have);
-      if (us) {
-        var y = us[3].length === 2 ? '20' + us[3] : us[3];
-        haveIso = y + '-' + ('0' + us[1]).slice(-2) + '-' + ('0' + us[2]).slice(-2);
-      }
+    // Slash dates are calendar dates, not timestamps. Parsing them with Date
+    // and then shifting to New York turns 12/8/26 into the previous day.
+    var us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(have);
+    var haveIso;
+    if (us) {
+      var y = us[3].length === 2 ? '20' + us[3] : us[3];
+      haveIso = y + '-' + ('0' + us[1]).slice(-2) + '-' + ('0' + us[2]).slice(-2);
+    } else {
+      haveIso = isoDateOnly(have);
     }
     return haveIso === want ? 'same' : 'conflict';
   }
