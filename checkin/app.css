@@ -63,6 +63,7 @@ h1 {
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.08em;
+  line-height: 1.35;
   text-transform: uppercase;
   color: var(--pink);
 }
@@ -110,6 +111,7 @@ button.tap:active { background: var(--wash); }
   box-shadow: none;
 }
 .btn.block { width: 100%; }
+.btn.manual { margin: 4px 0 8px; }
 .btn:disabled { opacity: 0.55; }
 
 .linkish {
@@ -152,6 +154,7 @@ button.tap:active { background: var(--wash); }
 }
 .who { flex: 1; min-width: 0; }
 .who strong { display: block; font-size: 18px; letter-spacing: -0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who strong.wrap { white-space: normal; overflow: visible; text-overflow: unset; font-size: 16px; line-height: 1.25; }
 .who span { display: block; font-size: 14px; font-weight: 700; color: var(--muted); }
 .progress {
   height: 10px;

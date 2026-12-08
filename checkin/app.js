@@ -385,9 +385,9 @@
     } else if (!upcoming.length) {
       list = '<div class="empty"><p>No move-ins coming up.</p>' +
         '<p class="lede">When a Move In Day is on the calendar, or a deal moves to Tenant, it shows up here.</p>' +
-        '<button type="button" class="linkish" data-action="manual">Start one manually</button></div>';
+        '<button type="button" class="btn secondary block manual" data-action="manual">Start one manually</button></div>';
     } else {
-      list = cards + '<button type="button" class="linkish" data-action="manual">Start one manually</button>';
+      list = cards + '<button type="button" class="btn secondary block manual" data-action="manual">Start one manually</button>';
     }
     var resume = '';
     if (state.form && state.screen === 'home' && dirty()) {
@@ -400,7 +400,7 @@
       '<p class="lede">Walk the studio and mark the condition checklist.</p>' +
       bannerHtml() + resume +
       '<p class="section-label">Upcoming</p>' + list +
-      '<p class="section-label">Suites</p>' +
+      '<p class="section-label">Completed Suite Check-In Forms</p>' +
       '<div class="loc-row">' +
       '<button type="button" class="loc" data-action="directory" data-location="JAX">JAX</button>' +
       '<button type="button" class="loc" data-action="directory" data-location="STJ">STJ</button>' +
@@ -537,7 +537,7 @@
     var loc = state.directoryLocation;
     var rows = (state.directory && state.directory.rows) || [];
     var body;
-    if (!state.directory) body = '<p class="lede">Loading suites…</p>';
+    if (!state.directory) body = '<p class="lede">Loading…</p>';
     else if (!rows.length) body = '<div class="empty"><p>No current Pros on the ' + esc(loc) + ' tracker.</p></div>';
     else {
       body = rows.map(function (row) {
@@ -557,7 +557,7 @@
     }
     return '<div class="sticky noprint"><div class="sticky-top">' +
       '<button type="button" class="back" data-action="home">Home</button>' +
-      '<div class="who"><strong>' + esc(loc) + ' suites</strong><span>From the onboarding tracker</span></div></div></div>' +
+      '<div class="who"><strong class="wrap">Completed Suite Check-In Forms</strong><span>' + esc(loc) + '</span></div></div></div>' +
       (state.toast ? '<div class="banner">' + esc(state.toast) + '</div>' : '') +
       (state.directory && state.directory.ok === false ? '<div class="banner warn">' + esc(state.directory.notice || 'Could not read the tracker.') + '</div>' : '') +
       body;
