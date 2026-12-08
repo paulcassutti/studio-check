@@ -7,7 +7,7 @@ GitHub Pages serves this repo at `https://paulcassutti.github.io/studio-check/`.
 | Stock Check | `/` | Stock Check |
 | Mileage | `/mileage/` | Mileage |
 | IMAGE Tools | `/tools/` | IMAGE Tools |
-| Pro Check-In | `/checkin/` | Check-In |
+| Pro Check-In | `/checkin/` | Pro Check-In |
 
 Stock Check used to be labeled Studio Check. The page title, manifest name, and Apple home-screen title are Stock Check. `STUDIO_CHECK_EXEC_URL` and the `studio-check-ready` message are unchanged, so the current web app deployment still connects.
 
