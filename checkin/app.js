@@ -832,6 +832,8 @@
       notes.push('Photos and the PDF are in Drive.');
     }
     if (tracker.ok) notes.push('Tracker link written for ' + (tracker.name || '') + ', studio ' + (tracker.studio || '') + '.');
+    if (tracker.ok && tracker.moveIn && tracker.moveIn.status === 'written') notes.push('Move-In Date written on the tracker.');
+    if (tracker.moveInWarning) notes.push(tracker.moveInWarning);
     else if (tracker.warning) notes.push(tracker.warning);
     if (zoho.connected === false || (zoho.notice && zoho.ok === false)) notes.push(zoho.notice || 'Zoho not connected');
     else if (zoho.ok) notes.push('PDF attached to the ' + (zoho.record || 'Deal') + ', with a note that links to the folder.');

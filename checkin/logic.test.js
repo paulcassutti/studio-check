@@ -384,4 +384,14 @@ assert.ok(summary.indexOf('Mirror removed 04/07/2027, Pro requested to use their
 assert.ok(summary.indexOf('Cabinet with hand sink') === -1);
 assert.strictEqual(L.equipmentSummary(L.currentEquipment(stjForm, []), 'esthetician').indexOf('Esthetician/Other: '), 0);
 
+var moveLabels = ['', 'Rented?', 'Studio #', 'Name', 'Lease start', 'Rent Start Date', 'Move-In Date', 'Move-in Gift/Letter/Text', 'Check-In Checklist'];
+assert.strictEqual(L.trackerLabelRows(moveLabels).moveIn, 6);
+assert.strictEqual(L.trackerLabelRows(['', 'Move-in Gift/Letter/Text']).moveIn, -1);
+assert.strictEqual(L.moveInDecision('', '2026-12-08'), 'write');
+assert.strictEqual(L.moveInDecision('2026-12-08', '2026-12-08'), 'same');
+assert.strictEqual(L.moveInDecision('12/8/26', '2026-12-08'), 'same');
+assert.strictEqual(L.moveInDecision('2026-12-01', '2026-12-08'), 'conflict');
+assert.strictEqual(L.moveInDecision('TBD', '2026-12-08'), 'conflict');
+assert.strictEqual(L.moveInDecision('', ''), 'skip');
+
 console.log('logic.test.js: ' + 'ok');

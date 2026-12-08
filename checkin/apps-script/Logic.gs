@@ -401,8 +401,29 @@ var CheckinLogic = (function () {
       name: findLabelRow(labels, /^name$/),
       rented: findLabelRow(labels, /^rented\??$/),
       checkin: findLabelRow(labels, /^check-in checklist$/),
+      moveIn: findLabelRow(labels, /^move-?in date$/),
       anchor: findLabelRow(labels, /pre-move-in checklist/)
     };
+  }
+
+  /* Tracker "Move-In Date" cell. existing is what the cell holds, already turned
+     into yyyy-mm-dd when it was a real date (or a raw string otherwise).
+     'write' fills a blank cell, 'same' leaves a matching date alone,
+     'conflict' never overwrites a different value, 'skip' when there is no date. */
+  function moveInDecision(existing, wanted) {
+    var want = isoDateOnly(wanted);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(want)) return 'skip';
+    var have = clean(existing);
+    if (!have) return 'write';
+    var haveIso = isoDateOnly(have);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(haveIso)) {
+      var us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(have);
+      if (us) {
+        var y = us[3].length === 2 ? '20' + us[3] : us[3];
+        haveIso = y + '-' + ('0' + us[1]).slice(-2) + '-' + ('0' + us[2]).slice(-2);
+      }
+    }
+    return haveIso === want ? 'same' : 'conflict';
   }
 
   function cardLabel(card) {
@@ -883,6 +904,7 @@ var CheckinLogic = (function () {
     findTrackerColumn: findTrackerColumn,
     normLabel: normLabel,
     trackerLabelRows: trackerLabelRows,
+    moveInDecision: moveInDecision,
     cardLabel: cardLabel,
     dedupeUpcoming: dedupeUpcoming,
     includeTenantDeal: includeTenantDeal,

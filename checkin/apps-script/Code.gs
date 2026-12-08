@@ -127,7 +127,7 @@ function submitCheckin(payload) {
     var pdfUrl = pdfFile.webViewLink || fileUrl_(pdfFile.id);
     var tracker = { ok: false, warning: 'Tracker was not updated.' };
     try {
-      tracker = writeTrackerLink_(form.location, name, form.studio, pdfUrl);
+      tracker = writeTrackerLink_(form.location, name, form.studio, pdfUrl, form.moveInDate || '');
     } catch (err) {
       tracker = { ok: false, warning: publicError_(err) };
     }
@@ -162,7 +162,9 @@ function submitCheckin(payload) {
         folderUrl: folder.folderUrl,
         pdfFileId: pdfFile.id,
         folderId: folder.folderId,
-        equipment: equipmentText
+        equipment: equipmentText,
+        moveIn: CheckinLogic.isoDateOnly ? CheckinLogic.isoDateOnly(form.moveInDate || '') : String(form.moveInDate || ''),
+        moveInNote: tracker && tracker.moveIn ? (tracker.moveIn.warning || tracker.moveIn.status || '') : ''
       });
     } catch (err) {}
     return {

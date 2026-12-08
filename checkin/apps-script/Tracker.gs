@@ -92,7 +92,10 @@ function detectLabelCol_(values) {
   return best;
 }
 
-function writeTrackerLink_(location, proName, studio, pdfUrl) {
+/* moveInIso is passed only by a first check-in (not by updates). It fills the
+   Pro's "Move-In Date" cell when blank, leaves a matching date alone, and never
+   overwrites a different value: that case is returned as a warning and logged. */
+function writeTrackerLink_(location, proName, studio, pdfUrl, moveInIso) {
   var pack = readTracker_(location);
   var match = CheckinLogic.findTrackerColumn(pack.columns, proName, studio);
   if (!match.ok) {
@@ -117,12 +120,41 @@ function writeTrackerLink_(location, proName, studio, pdfUrl) {
   }
   var safeUrl = String(pdfUrl || '').replace(/"/g, '');
   sheet.getRange(rowIndex, match.column.column).setFormula('=HYPERLINK("' + safeUrl + '","Open checklist")');
+  var moveIn = moveInIso ? writeTrackerMoveIn_(sheet, pack.rows.moveIn, match.column.column, moveInIso, location, proName) : null;
   return {
     ok: true,
     name: String(match.column.name),
     studio: String(match.column.studio),
-    cell: sheet.getRange(rowIndex, match.column.column).getA1Notation()
+    cell: sheet.getRange(rowIndex, match.column.column).getA1Notation(),
+    moveIn: moveIn,
+    moveInWarning: moveIn && moveIn.warning ? moveIn.warning : ''
   };
+}
+
+function writeTrackerMoveIn_(sheet, moveInRow, column, moveInIso, location, proName) {
+  if (moveInRow == null || moveInRow < 0) {
+    return { status: 'missing-row', warning: 'The tracker has no Move-In Date row, so the move-in date was not written.' };
+  }
+  var cell = sheet.getRange(moveInRow + 1, column);
+  var raw = cell.getValue();
+  var existing = raw instanceof Date
+    ? Utilities.formatDate(raw, Session.getScriptTimeZone(), 'yyyy-MM-dd')
+    : String(raw == null ? '' : raw);
+  var decision = CheckinLogic.moveInDecision(existing, moveInIso);
+  var a1 = cell.getA1Notation();
+  if (decision === 'write') {
+    var p = String(moveInIso).slice(0, 10).split('-');
+    cell.setValue(new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+    return { status: 'written', cell: a1 };
+  }
+  if (decision === 'conflict') {
+    var shown = cell.getDisplayValue();
+    var msg = 'Move-In Date on the ' + location + ' tracker (' + a1 + ') already says ' + shown +
+      ', not ' + CheckinLogic.formatPdfDate(moveInIso) + '. It was left as is.';
+    console.warn('Pro Check-In move-in date conflict: ' + proName + ' ' + msg);
+    return { status: 'conflict', cell: a1, existing: shown, warning: msg };
+  }
+  return { status: decision, cell: a1 };
 }
 
 function matchLog_(logs, location, studio, name) {
@@ -166,10 +198,14 @@ function appendLog_(row) {
     row.folderUrl || '',
     row.pdfFileId || '',
     row.folderId || '',
-    row.equipment || ''
+    row.equipment || '',
+    row.moveIn || '',
+    row.moveInNote || ''
   ]);
   var sheet = logSheet_();
   if (sheet.getRange(1, 11).getValue() !== 'equipment') sheet.getRange(1, 11).setValue('equipment');
+  if (sheet.getRange(1, 12).getValue() !== 'moveInDate') sheet.getRange(1, 12).setValue('moveInDate');
+  if (sheet.getRange(1, 13).getValue() !== 'moveInTracker') sheet.getRange(1, 13).setValue('moveInTracker');
 }
 
 function logRows_() {
