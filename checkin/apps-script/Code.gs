@@ -372,8 +372,12 @@ function setupBody_(params) {
   var lines = [];
   try { lines = doctorLines_(params.verify === '1'); } catch (err) { lines = [publicError_(err)]; }
   var list = lines.map(function (line) { return '<li>' + escHtml_(line) + '</li>'; }).join('');
+  // Google serves this page inside a sandboxed iframe (script.googleusercontent.com).
+  // Zoho's login refuses to load in a frame, so the authorize link must open a new
+  // top-level tab. The sandbox allows popups (allow-popups-to-escape-sandbox).
   var authBlock = auth
-    ? '<p><a href="' + escHtml_(auth) + '">Authorize Zoho as Elizabeth</a></p>'
+    ? '<p><a href="' + escHtml_(auth) + '" target="_blank" rel="noopener">Authorize Zoho as Elizabeth</a></p>' +
+      '<p style="font-size:14px">Opens the Zoho sign-in in a new tab.</p>'
     : '<p>Add ZOHO_CLIENT_ID before the authorize link can be built.</p>';
   return '<ol>' +
     '<li>In Zoho API Console, create a Server-based client. Elizabeth signs in with the CRM account that owns the Deals.</li>' +
