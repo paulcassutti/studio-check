@@ -2,7 +2,7 @@
 
 Mobile checklist Elizabeth fills out while walking a studio with a new IMAGE Pro. It replaces the Zoho Studio Condition Checklist form.
 
-This is a **new Apps Script project**. Do not paste it into **IMAGE Studios Studio Check + Mileage** (`1NsYxqdlWQfNESsTGkhx5z3Xs2GTeKzPn1i4u2iu6O9m4qILaEEyLsGA_`). Studio Check, Mileage, and IMAGE Tools keep that deployment. Pro Check-In gets its own web app URL so a bad deploy cannot take the other apps down.
+This is a **new Apps Script project**. Do not paste it into **IMAGE Studios Studio Check + Mileage** (`1NsYxqdlWQfNESsTGkhx5z3Xs2GTeKzPn1i4u2iu6O9m4qILaEEyLsGA_`). That Drive project still has that title. The phone app it serves is labeled **Stock Check**. Stock Check, Mileage, and IMAGE Tools keep that deployment. Pro Check-In gets its own web app URL so a bad deploy cannot take the other apps down.
 
 Until that URL is pasted into `config.js`, the home screen opens **demo mode**. Demo mode uses sample move-ins, compresses photos, writes captions locally, and builds the PDF preview. It does not call Drive, Zoho, or Gemini.
 
@@ -10,7 +10,7 @@ Home screen, after GitHub Pages publishes this folder:
 
 `https://paulcassutti.github.io/studio-check/checkin/`
 
-Add that page to the iPhone home screen. The icon opens the Apps Script URL directly so the camera is not buried in a frame. In a normal browser tab the page shows the same splash as Studio Check, then the app.
+Add that page to the iPhone home screen. The icon opens the Apps Script URL directly so the camera is not buried in a frame. In a normal browser tab the page shows the same splash as Stock Check, then the app.
 
 ## What a submit does
 
@@ -61,7 +61,7 @@ Studio cells look like `104`, `104A`, `102 (Double)`, `106/107`, and `116 (Tripl
 6. Deploy → New deployment → Web app.
    - Execute as: **Me** (paulcassutti@gmail.com)
    - Who has access: **Anyone**
-   The `/exec` link is the access control, same as Studio Check. The page sends `noindex`.
+   The `/exec` link is the access control, same as Stock Check. The page sends `noindex`.
 7. Copy the `/exec` URL into `checkin/config.js`:
 
 ```js

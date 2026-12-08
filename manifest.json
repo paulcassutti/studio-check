@@ -1,7 +1,7 @@
 {
-  "name": "Studio Check",
-  "short_name": "Studio Check",
-  "description": "IMAGE Studios supply check",
+  "name": "Stock Check",
+  "short_name": "Stock Check",
+  "description": "IMAGE Studios stock check",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

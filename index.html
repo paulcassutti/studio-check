@@ -6,11 +6,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Studio Check">
+  <meta name="apple-mobile-web-app-title" content="Stock Check">
   <meta name="theme-color" content="#DD1D8A">
   <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex">
-  <title>Studio Check</title>
+  <title>Stock Check</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -92,12 +92,12 @@
   </script>
 </head>
 <body>
-  <iframe id="app" title="IMAGE Studios supply check" hidden></iframe>
+  <iframe id="app" title="Stock Check" hidden></iframe>
   <div id="splash">
     <img src="icons/apple-touch-icon.png" alt="">
     <h1><span class="mark">IMAGE</span> <span class="rest">Studios</span></h1>
-    <p id="status">Opening the supply check…</p>
-    <a id="open" class="open" hidden>Open check</a>
+    <p id="status">Opening Stock Check…</p>
+    <a id="open" class="open" hidden>Open Stock Check</a>
   </div>
   <script>
     (function () {
@@ -140,7 +140,7 @@
       frame.src = url;
       window.setTimeout(function () {
         if (splash.hidden) return;
-        showOpen('If the check does not appear, open it full screen.');
+        showOpen('If Stock Check does not appear, open it full screen.');
       }, 4000);
     })();
   </script>

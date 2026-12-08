@@ -1,6 +1,6 @@
 /* IMAGE Studios Pro Check-In.
    This is a SEPARATE Apps Script project. Do not paste these files over
-   "IMAGE Studios Studio Check + Mileage"
+   "IMAGE Studios Studio Check + Mileage" (the phone app is labeled Stock Check)
    (script id 1NsYxqdlWQfNESsTGkhx5z3Xs2GTeKzPn1i4u2iu6O9m4qILaEEyLsGA_).
    Deploy this project on its own and put its /exec URL in checkin/config.js.
    The phone shell calls it with ?app=checkin so it can be merged later
