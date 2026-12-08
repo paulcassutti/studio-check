@@ -347,19 +347,40 @@ var jaxForm = L.blankChecklist({ name: 'Mirabela Coats', studio: '104', location
 jaxForm.equipment = L.defaultEquipment('hair', 'JAX');
 jaxForm.equipment.mirror = false;
 jaxForm.equipmentNotes.mirror = "Mirror removed to storage at Pro's request";
+var skinLines = L.equipmentLines({
+  proType: 'esthetician',
+  location: 'JAX',
+  equipment: L.defaultEquipment('esthetician', 'JAX'),
+  equipmentNotes: {},
+  equipmentOther: []
+});
+['chair', 'mirror', 'bowl', 'colorbar', 'cart', 'heater'].forEach(function (id) {
+  var line = skinLines.filter(function (entry) { return entry.id === id; })[0];
+  assert.ok(line, id);
+  assert.strictEqual(line.provided, false);
+});
+assert.ok(!skinLines.some(function (line) { return line.id === 'sink'; }));
+
+assert.strictEqual(L.equipmentChangeSentence({
+  itemId: 'chair',
+  action: 'removed',
+  reason: 'Pro requested to use their own chair'
+}, '2027-04-07'), 'Styling chair removed 04/07/2027, Pro requested to use their own chair');
+
 var rolled = L.currentEquipment(jaxForm, [{
   kind: 'equipment',
+  date: '2027-04-07',
   changes: [
-    { itemId: 'heater', action: 'issued' },
-    { itemId: 'mirror', action: 'removed' }
+    { itemId: 'heater', action: 'issued', reason: 'Suite runs cold' },
+    { itemId: 'mirror', action: 'removed', reason: 'Pro requested to use their own' }
   ]
 }]);
 var summary = L.equipmentSummary(rolled, 'hair');
 assert.strictEqual(summary.indexOf('Hair Stylist: '), 0);
-assert.ok(summary.indexOf('Space heater') !== -1);
+assert.ok(summary.indexOf('Space heater issued 04/07/2027, Suite runs cold') !== -1);
 assert.ok(summary.indexOf('Styling chair') !== -1);
 assert.ok(summary.indexOf('Rolling cart') !== -1);
-assert.ok(summary.indexOf('Mirror') === -1);
+assert.ok(summary.indexOf('Mirror removed 04/07/2027, Pro requested to use their own') !== -1);
 assert.ok(summary.indexOf('Cabinet with hand sink') === -1);
 assert.strictEqual(L.equipmentSummary(L.currentEquipment(stjForm, []), 'esthetician').indexOf('Esthetician/Other: '), 0);
 

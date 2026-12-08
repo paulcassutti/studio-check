@@ -98,6 +98,20 @@ button.tap:active { background: var(--wash); }
 .loc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .type-col { display: grid; gap: 8px; margin-top: 8px; }
 .type-col .loc { font-size: 18px; }
+.equip-list { margin-top: 24px; }
+.reason-box { margin: 0 0 14px; }
+.reason-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.reason-chip {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--pink);
+  background: #fff;
+  color: var(--pink);
+  font-size: 14px;
+  font-weight: 800;
+}
+.reason-chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .equip {
   display: block;
   width: 100%;
@@ -1077,6 +1091,10 @@ var CheckinLogic = (function () {
       if (!update || update.kind !== 'equipment') return;
       (update.changes || []).forEach(function (change) {
         var provided = change.action === 'issued';
+        function stamp(line) {
+          line.provided = provided;
+          line.lastChange = { action: change.action, date: update.date, reason: clean(change.reason) };
+        }
         if (change.customLabel) {
           var label = clean(change.customLabel);
           var found = null;
@@ -1084,21 +1102,21 @@ var CheckinLogic = (function () {
             if (line.custom && line.label.toLowerCase() === label.toLowerCase()) found = line;
           });
           if (provided) {
-            if (found) found.provided = true;
-            else lines.push({ id: 'custom:' + label.toLowerCase(), label: label, provided: true, custom: true });
-          } else if (found) found.provided = false;
+            if (found) stamp(found);
+            else lines.push({ id: 'custom:' + label.toLowerCase(), label: label, provided: true, custom: true, lastChange: { action: 'issued', date: update.date, reason: clean(change.reason) } });
+          } else if (found) stamp(found);
           return;
         }
         var hit = null;
         lines.forEach(function (line) {
           if (line.id === change.itemId) hit = line;
         });
-        if (hit) hit.provided = provided;
+        if (hit) stamp(hit);
         else if (provided) {
           var known = null;
           EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) known = item; });
           if (known && !(known.jaxOnly && form.location !== 'JAX')) {
-            lines.push({ id: known.id, label: known.label, provided: true, custom: false });
+            lines.push({ id: known.id, label: known.label, provided: true, custom: false, lastChange: { action: 'issued', date: update.date, reason: clean(change.reason) } });
           }
         }
       });
@@ -1107,19 +1125,49 @@ var CheckinLogic = (function () {
   }
 
   function equipmentSummary(lines, proType) {
-    var have = (lines || []).filter(function (line) { return line.provided; }).map(function (line) { return line.label; });
-    var list = have.length ? have.join(', ') : 'None';
+    var parts = [];
+    (lines || []).forEach(function (line) {
+      if (line.lastChange) parts.push(equipmentChangeSentence({
+        itemId: line.id,
+        customLabel: line.custom ? line.label : '',
+        action: line.lastChange.action,
+        reason: line.lastChange.reason
+      }, line.lastChange.date));
+      else if (line.provided) parts.push(line.label);
+    });
+    var list = parts.length ? parts.join('; ') : 'None';
     var type = proTypeLabel(proType);
     return type ? type + ': ' + list : list;
   }
 
-  function equipmentChangeLabel(change) {
+  var REMOVED_REASONS = [
+    'Pro requested to use their own',
+    'Moved to storage',
+    'Damaged / replaced',
+    'Pro moved out'
+  ];
+  var ISSUED_REASONS = ['Pro requested', 'Replacement'];
+  var HEATER_REASONS = ['Pro requested', 'Suite runs cold', 'Replacement'];
+
+  function formatUsDate(iso) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDateOnly(iso));
+    if (!match) return '';
+    return match[2] + '/' + match[3] + '/' + match[1];
+  }
+
+  function equipmentChangeSentence(change, date) {
+    change = change || {};
     var name = change.customLabel ? clean(change.customLabel) : '';
-    if (!name) {
-      EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) name = item.label; });
-    }
-    if (change.action === 'removed') return name + ' removed / returned';
-    return name + ' issued';
+    if (!name) EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) name = item.label; });
+    var verb = change.action === 'removed' ? 'removed' : 'issued';
+    var sentence = name + ' ' + verb + ' ' + formatUsDate(date || change.date);
+    var reason = clean(change.reason);
+    if (reason) sentence += ', ' + reason;
+    return sentence;
+  }
+
+  function equipmentChangeLabel(change, date) {
+    return equipmentChangeSentence(change, date);
   }
 
   function answeredCount(items) {
@@ -1227,7 +1275,7 @@ var CheckinLogic = (function () {
       var changes = update.changes || [];
       return {
         heading: 'Equipment change — ' + formatPdfDate(update.date),
-        item: changes.map(equipmentChangeLabel).join('; '),
+        item: changes.map(function (change) { return equipmentChangeSentence(change, update.date); }).join('; '),
         preset: '',
         note: clean(update.note),
         photos: update.photos || []
@@ -1330,6 +1378,11 @@ var CheckinLogic = (function () {
     equipmentLines: equipmentLines,
     currentEquipment: currentEquipment,
     equipmentSummary: equipmentSummary,
+    REMOVED_REASONS: REMOVED_REASONS,
+    ISSUED_REASONS: ISSUED_REASONS,
+    HEATER_REASONS: HEATER_REASONS,
+    formatUsDate: formatUsDate,
+    equipmentChangeSentence: equipmentChangeSentence,
     equipmentChangeLabel: equipmentChangeLabel,
     displayName: displayName,
     extractHyperlink: extractHyperlink,
@@ -1945,14 +1998,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
     }
     var rows = L.equipmentCatalog(update.location).map(function (item) {
       var action = actionOf(item.id);
-      return '<p class="change-name">' + esc(item.label) + '</p>' +
+      var change = null;
+      changes.forEach(function (entry) { if (entry.itemId === item.id) change = entry; });
+      var chips = [];
+      if (action === 'removed') chips = L.REMOVED_REASONS;
+      else if (action === 'issued') chips = item.id === 'heater' ? L.HEATER_REASONS : L.ISSUED_REASONS;
+      var reason = change ? (change.reason || '') : '';
+      var reasonHtml = action ? (
+        '<div class="reason-box">' +
+        '<div class="reason-chips">' + chips.map(function (chip) {
+          var on = reason === chip ? ' on' : '';
+          return '<button type="button" class="reason-chip' + on + '" data-action="equip-reason" data-item="' + item.id + '" data-reason="' + esc(chip) + '">' + esc(chip) + '</button>';
+        }).join('') + '</div>' +
+        '<label class="details-label" for="reason-' + item.id + '">Reason</label>' +
+        '<textarea id="reason-' + item.id + '" data-change-reason="' + item.id + '">' + esc(reason) + '</textarea></div>'
+      ) : '';
+      return '<div id="change-' + item.id + '"><p class="change-name">' + esc(item.label) + '</p>' +
         '<div class="change-row">' +
         '<button type="button" class="choice ok' + (action === 'issued' ? ' on' : '') + '" data-action="equip-change" data-item="' + item.id + '" data-change="issued">Issued</button>' +
         '<button type="button" class="choice issues' + (action === 'removed' ? ' on' : '') + '" data-action="equip-change" data-item="' + item.id + '" data-change="removed">Removed / returned</button>' +
-        '</div>';
+        '</div>' + reasonHtml + '</div>';
     }).join('');
     return '<p class="section-label">Equipment change</p>' +
-      '<p class="desc">Space heater is here for both Pro types. Issued adds it. Removed / returned takes it back.</p>' +
       rows +
       '<div class="field"><label for="updateNote">Note</label>' +
       '<textarea id="updateNote">' + esc(update.note || '') + '</textarea></div>';
@@ -2411,6 +2478,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
     if (state.update && (state.screen === 'update' || el.id === 'updateDate' || el.id === 'updateNote')) {
       if (el.id === 'updateDate') state.update.date = el.value;
       if (el.id === 'updateNote') state.update.note = el.value;
+      if (el.getAttribute('data-change-reason')) {
+        var reasonId = el.getAttribute('data-change-reason');
+        (state.update.changes || []).forEach(function (change) {
+          if (change.itemId === reasonId) change.reason = el.value;
+        });
+      }
       if (el.getAttribute('data-caption')) {
         var shot = photoById(el.getAttribute('data-caption'));
         if (shot) shot.caption = el.value;
@@ -3021,10 +3094,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CheckinLog
       var kept = (state.update.changes || []).filter(function (change) { return change.itemId !== changeId; });
       var previous = null;
       (state.update.changes || []).forEach(function (change) { if (change.itemId === changeId) previous = change; });
-      if (!previous || previous.action !== changeAction) kept.push({ itemId: changeId, action: changeAction });
+      if (!previous || previous.action !== changeAction) {
+        kept.push({ itemId: changeId, action: changeAction, reason: '' });
+      }
       state.update.changes = kept;
       saveUpdateDraft();
-      render();
+      render({ scrollTo: '#change-' + changeId });
+    } else if (action === 'equip-reason') {
+      if (!state.update) return;
+      var reasonItem = btn.getAttribute('data-item');
+      var reasonText = btn.getAttribute('data-reason');
+      (state.update.changes || []).forEach(function (change) {
+        if (change.itemId === reasonItem) change.reason = change.reason === reasonText ? '' : reasonText;
+      });
+      saveUpdateDraft();
+      render({ scrollTo: '#change-' + reasonItem });
     } else if (action === 'choice') {
       setChoice(btn.getAttribute('data-item'), btn.getAttribute('data-choice'));
     } else if (action === 'camera') {

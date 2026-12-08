@@ -602,14 +602,28 @@
     }
     var rows = L.equipmentCatalog(update.location).map(function (item) {
       var action = actionOf(item.id);
-      return '<p class="change-name">' + esc(item.label) + '</p>' +
+      var change = null;
+      changes.forEach(function (entry) { if (entry.itemId === item.id) change = entry; });
+      var chips = [];
+      if (action === 'removed') chips = L.REMOVED_REASONS;
+      else if (action === 'issued') chips = item.id === 'heater' ? L.HEATER_REASONS : L.ISSUED_REASONS;
+      var reason = change ? (change.reason || '') : '';
+      var reasonHtml = action ? (
+        '<div class="reason-box">' +
+        '<div class="reason-chips">' + chips.map(function (chip) {
+          var on = reason === chip ? ' on' : '';
+          return '<button type="button" class="reason-chip' + on + '" data-action="equip-reason" data-item="' + item.id + '" data-reason="' + esc(chip) + '">' + esc(chip) + '</button>';
+        }).join('') + '</div>' +
+        '<label class="details-label" for="reason-' + item.id + '">Reason</label>' +
+        '<textarea id="reason-' + item.id + '" data-change-reason="' + item.id + '">' + esc(reason) + '</textarea></div>'
+      ) : '';
+      return '<div id="change-' + item.id + '"><p class="change-name">' + esc(item.label) + '</p>' +
         '<div class="change-row">' +
         '<button type="button" class="choice ok' + (action === 'issued' ? ' on' : '') + '" data-action="equip-change" data-item="' + item.id + '" data-change="issued">Issued</button>' +
         '<button type="button" class="choice issues' + (action === 'removed' ? ' on' : '') + '" data-action="equip-change" data-item="' + item.id + '" data-change="removed">Removed / returned</button>' +
-        '</div>';
+        '</div>' + reasonHtml + '</div>';
     }).join('');
     return '<p class="section-label">Equipment change</p>' +
-      '<p class="desc">Space heater is here for both Pro types. Issued adds it. Removed / returned takes it back.</p>' +
       rows +
       '<div class="field"><label for="updateNote">Note</label>' +
       '<textarea id="updateNote">' + esc(update.note || '') + '</textarea></div>';
@@ -1068,6 +1082,12 @@
     if (state.update && (state.screen === 'update' || el.id === 'updateDate' || el.id === 'updateNote')) {
       if (el.id === 'updateDate') state.update.date = el.value;
       if (el.id === 'updateNote') state.update.note = el.value;
+      if (el.getAttribute('data-change-reason')) {
+        var reasonId = el.getAttribute('data-change-reason');
+        (state.update.changes || []).forEach(function (change) {
+          if (change.itemId === reasonId) change.reason = el.value;
+        });
+      }
       if (el.getAttribute('data-caption')) {
         var shot = photoById(el.getAttribute('data-caption'));
         if (shot) shot.caption = el.value;
@@ -1678,10 +1698,21 @@
       var kept = (state.update.changes || []).filter(function (change) { return change.itemId !== changeId; });
       var previous = null;
       (state.update.changes || []).forEach(function (change) { if (change.itemId === changeId) previous = change; });
-      if (!previous || previous.action !== changeAction) kept.push({ itemId: changeId, action: changeAction });
+      if (!previous || previous.action !== changeAction) {
+        kept.push({ itemId: changeId, action: changeAction, reason: '' });
+      }
       state.update.changes = kept;
       saveUpdateDraft();
-      render();
+      render({ scrollTo: '#change-' + changeId });
+    } else if (action === 'equip-reason') {
+      if (!state.update) return;
+      var reasonItem = btn.getAttribute('data-item');
+      var reasonText = btn.getAttribute('data-reason');
+      (state.update.changes || []).forEach(function (change) {
+        if (change.itemId === reasonItem) change.reason = change.reason === reasonText ? '' : reasonText;
+      });
+      saveUpdateDraft();
+      render({ scrollTo: '#change-' + reasonItem });
     } else if (action === 'choice') {
       setChoice(btn.getAttribute('data-item'), btn.getAttribute('data-choice'));
     } else if (action === 'camera') {

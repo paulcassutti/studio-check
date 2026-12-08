@@ -87,6 +87,20 @@ button.tap:active { background: var(--wash); }
 .loc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .type-col { display: grid; gap: 8px; margin-top: 8px; }
 .type-col .loc { font-size: 18px; }
+.equip-list { margin-top: 24px; }
+.reason-box { margin: 0 0 14px; }
+.reason-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.reason-chip {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--pink);
+  background: #fff;
+  color: var(--pink);
+  font-size: 14px;
+  font-weight: 800;
+}
+.reason-chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .equip {
   display: block;
   width: 100%;

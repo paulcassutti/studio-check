@@ -33,7 +33,7 @@ Before the signatures, Elizabeth picks **Hair Stylist** or **Esthetician/Other**
 
 Hair Stylist starts with the styling chair, mirror, shampoo bowl, and color bar checked. The rolling cart is checked too, and only at JAX. It is not on the list at STJ. Esthetician/Other starts with nothing checked. The space heater is on the list for both, unchecked, so it can be issued at move-in. Any usual item that is unchecked can have a note. Extra items can be typed in more than once. The cabinet with hand sink is not on the list.
 
-**Equipment change** is an update type. Each item can be marked issued or removed / returned. The space heater is the usual one. The date defaults to today. Elizabeth signs; the Pro’s signature is optional. The original move-in list stays as it was. The PDF adds the change under Updates and a **Current equipment** line that rolls the move-in list and later changes together. That same summary is written on the Check-In Log row and on the Deal note.
+**Equipment change** is an update type. Each item can be marked issued or removed / returned, and then a reason: chips such as “Pro requested to use their own”, “Moved to storage”, “Suite runs cold” for a heater, plus free text. The date stays at the top of the update. Elizabeth signs; the Pro’s signature is optional. The original move-in list stays as it was. The PDF Updates section and the Current equipment line include the action, date, and reason, for example “Styling chair removed 04/07/2027, Pro requested to use their own chair”. That same text is written on the Check-In Log row and on the Deal note.
 
 ## Updates after move-in
 

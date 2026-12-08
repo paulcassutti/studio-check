@@ -625,6 +625,10 @@ var CheckinLogic = (function () {
       if (!update || update.kind !== 'equipment') return;
       (update.changes || []).forEach(function (change) {
         var provided = change.action === 'issued';
+        function stamp(line) {
+          line.provided = provided;
+          line.lastChange = { action: change.action, date: update.date, reason: clean(change.reason) };
+        }
         if (change.customLabel) {
           var label = clean(change.customLabel);
           var found = null;
@@ -632,21 +636,21 @@ var CheckinLogic = (function () {
             if (line.custom && line.label.toLowerCase() === label.toLowerCase()) found = line;
           });
           if (provided) {
-            if (found) found.provided = true;
-            else lines.push({ id: 'custom:' + label.toLowerCase(), label: label, provided: true, custom: true });
-          } else if (found) found.provided = false;
+            if (found) stamp(found);
+            else lines.push({ id: 'custom:' + label.toLowerCase(), label: label, provided: true, custom: true, lastChange: { action: 'issued', date: update.date, reason: clean(change.reason) } });
+          } else if (found) stamp(found);
           return;
         }
         var hit = null;
         lines.forEach(function (line) {
           if (line.id === change.itemId) hit = line;
         });
-        if (hit) hit.provided = provided;
+        if (hit) stamp(hit);
         else if (provided) {
           var known = null;
           EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) known = item; });
           if (known && !(known.jaxOnly && form.location !== 'JAX')) {
-            lines.push({ id: known.id, label: known.label, provided: true, custom: false });
+            lines.push({ id: known.id, label: known.label, provided: true, custom: false, lastChange: { action: 'issued', date: update.date, reason: clean(change.reason) } });
           }
         }
       });
@@ -655,19 +659,49 @@ var CheckinLogic = (function () {
   }
 
   function equipmentSummary(lines, proType) {
-    var have = (lines || []).filter(function (line) { return line.provided; }).map(function (line) { return line.label; });
-    var list = have.length ? have.join(', ') : 'None';
+    var parts = [];
+    (lines || []).forEach(function (line) {
+      if (line.lastChange) parts.push(equipmentChangeSentence({
+        itemId: line.id,
+        customLabel: line.custom ? line.label : '',
+        action: line.lastChange.action,
+        reason: line.lastChange.reason
+      }, line.lastChange.date));
+      else if (line.provided) parts.push(line.label);
+    });
+    var list = parts.length ? parts.join('; ') : 'None';
     var type = proTypeLabel(proType);
     return type ? type + ': ' + list : list;
   }
 
-  function equipmentChangeLabel(change) {
+  var REMOVED_REASONS = [
+    'Pro requested to use their own',
+    'Moved to storage',
+    'Damaged / replaced',
+    'Pro moved out'
+  ];
+  var ISSUED_REASONS = ['Pro requested', 'Replacement'];
+  var HEATER_REASONS = ['Pro requested', 'Suite runs cold', 'Replacement'];
+
+  function formatUsDate(iso) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDateOnly(iso));
+    if (!match) return '';
+    return match[2] + '/' + match[3] + '/' + match[1];
+  }
+
+  function equipmentChangeSentence(change, date) {
+    change = change || {};
     var name = change.customLabel ? clean(change.customLabel) : '';
-    if (!name) {
-      EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) name = item.label; });
-    }
-    if (change.action === 'removed') return name + ' removed / returned';
-    return name + ' issued';
+    if (!name) EQUIPMENT.forEach(function (item) { if (item.id === change.itemId) name = item.label; });
+    var verb = change.action === 'removed' ? 'removed' : 'issued';
+    var sentence = name + ' ' + verb + ' ' + formatUsDate(date || change.date);
+    var reason = clean(change.reason);
+    if (reason) sentence += ', ' + reason;
+    return sentence;
+  }
+
+  function equipmentChangeLabel(change, date) {
+    return equipmentChangeSentence(change, date);
   }
 
   function answeredCount(items) {
@@ -775,7 +809,7 @@ var CheckinLogic = (function () {
       var changes = update.changes || [];
       return {
         heading: 'Equipment change — ' + formatPdfDate(update.date),
-        item: changes.map(equipmentChangeLabel).join('; '),
+        item: changes.map(function (change) { return equipmentChangeSentence(change, update.date); }).join('; '),
         preset: '',
         note: clean(update.note),
         photos: update.photos || []
@@ -878,6 +912,11 @@ var CheckinLogic = (function () {
     equipmentLines: equipmentLines,
     currentEquipment: currentEquipment,
     equipmentSummary: equipmentSummary,
+    REMOVED_REASONS: REMOVED_REASONS,
+    ISSUED_REASONS: ISSUED_REASONS,
+    HEATER_REASONS: HEATER_REASONS,
+    formatUsDate: formatUsDate,
+    equipmentChangeSentence: equipmentChangeSentence,
     equipmentChangeLabel: equipmentChangeLabel,
     displayName: displayName,
     extractHyperlink: extractHyperlink,
