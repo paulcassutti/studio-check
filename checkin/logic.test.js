@@ -177,11 +177,12 @@ assert.strictEqual(L.includeTenantDeal({
   modified: '2026-12-06',
   done: false
 }, 30), false);
+// No stage history: never shown, even if the Deal was modified recently.
 assert.strictEqual(L.includeTenantDeal({
   today: '2026-12-07',
   modified: '2026-11-20',
   done: false
-}, 30), true);
+}, 30), false);
 assert.strictEqual(L.includeTenantDeal({
   today: '2026-12-07',
   modified: '2026-10-01',
@@ -393,5 +394,15 @@ assert.strictEqual(L.moveInDecision('12/8/26', '2026-12-08'), 'same');
 assert.strictEqual(L.moveInDecision('2026-12-01', '2026-12-08'), 'conflict');
 assert.strictEqual(L.moveInDecision('TBD', '2026-12-08'), 'conflict');
 assert.strictEqual(L.moveInDecision('', ''), 'skip');
+
+assert.strictEqual(L.locationByCode({ location: 'stj' }).code || 'STJ', 'STJ');
+assert.ok(L.locationByCode('JAX'));
+assert.strictEqual(L.locationByCode({}), null);
+var named = L.dedupeUpcoming([], [
+  { dealId: 'N1', name: '' },
+  { dealId: 'N2', name: 'Kam Cooley' }
+], []);
+assert.strictEqual(named.length, 1);
+assert.strictEqual(named[0].name, 'Kam Cooley');
 
 console.log('logic.test.js: ' + 'ok');

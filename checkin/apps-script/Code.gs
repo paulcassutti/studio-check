@@ -82,6 +82,7 @@ function getHome() {
       location: card.location || '',
       studio: card.studio || '',
       moveInDate: card.moveInDate || '',
+      tenantEntered: card.tenantEntered || '',
       source: card.source || '',
       label: card.label || '',
       proType: card.proType || ''

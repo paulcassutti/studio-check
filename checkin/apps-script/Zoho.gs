@@ -234,80 +234,75 @@ function searchDeals_(criteria) {
   }
 }
 
+/* "New tenant" cards: Deals whose current Stage is Tenant AND whose Zoho stage
+   history shows they moved into Tenant within the last 30 days.
+   Stage history is the DealHistory module (Deals related list "Stage History").
+   A row with Moved_To__s = Tenant is a transition into Tenant; its Modified_Time
+   is when that happened. Rows with Stage = Tenant are later edits while in
+   Tenant and are ignored. Deal Modified_Time is never used. */
 function listTenantDeals_() {
   var stage = resolveTenantStage_();
   var today = CheckinLogic.todayIso(new Date());
   var since = CheckinLogic.addDaysIso(today, -CheckinLogic.TENANT_WINDOW_DAYS);
-  var criteria = '((Stage:equals:' + stage + ')and(Modified_Time:greater_equal:' + since + 'T00:00:00' + etOffset_() + '))';
-  var deals = searchDeals_(criteria);
-  var ids = deals.map(function (d) { return d.id; });
-  var history = stageEnteredMap_(ids, stage);
+  var entered = tenantEnteredSince_(stage, since);
+  var ids = Object.keys(entered);
+  if (!ids.length) return [];
+  var deals = fetchRecords_('Deals', ids, 'Deal_Name,Stage,Contact_Name,Location');
+  if (!Object.keys(deals).length) deals = fetchRecords_('Deals', ids, 'Deal_Name,Stage,Contact_Name');
   var done = doneSet_();
   var rows = [];
-  deals.forEach(function (deal) {
-    if (done[String(deal.id)]) return;
-    var entered = history ? (history[deal.id] || '') : '';
-    var include = CheckinLogic.includeTenantDeal({
-      today: today,
-      stageEntered: entered,
-      modified: deal.Modified_Time,
-      done: false
-    }, CheckinLogic.TENANT_WINDOW_DAYS);
-    if (!include) return;
+  ids.forEach(function (id) {
+    var deal = deals[id];
+    if (!deal) return;
+    if (String(deal.Stage || '').trim().toLowerCase() !== String(stage).trim().toLowerCase()) return;
+    if (done[String(id)]) return;
+    if (!CheckinLogic.includeTenantDeal({ today: today, stageEntered: entered[id], done: false }, CheckinLogic.TENANT_WINDOW_DAYS)) return;
     rows.push({
-      dealId: String(deal.id),
+      dealId: String(id),
       contactId: lookupId_(deal.Contact_Name),
-      name: lookupName_(deal.Contact_Name),
+      name: lookupName_(deal.Contact_Name) || String(deal.Deal_Name || ''),
       location: locationOf_(deal.Location),
-      studio: ''
+      studio: '',
+      tenantEntered: entered[id]
     });
   });
   return rows;
 }
 
-function stageEnteredMap_(ids, stageName) {
-  if (!ids.length) return {};
-  var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('CHECKIN_STAGE_HISTORY') === 'unavailable') return null;
-  var token = zohoToken_();
-  var api = zohoApi_();
-  var slice = ids.slice(0, 40);
-  var reqs = slice.map(function (id) {
-    return {
-      url: api + '/crm/v6/Deals/' + id + '/Stage_History',
-      method: 'get',
-      headers: { Authorization: 'Zoho-oauthtoken ' + token },
-      muteHttpExceptions: true
-    };
-  });
-  var responses;
-  try { responses = UrlFetchApp.fetchAll(reqs); }
-  catch (err) { return null; }
-  var ok = 0;
-  var missing = 0;
-  var map = {};
-  responses.forEach(function (resp, idx) {
-    var code = resp.getResponseCode();
-    if (code === 404) { missing++; return; }
-    if (code >= 300) return;
-    ok++;
-    var json = parseJson_(resp.getContentText());
-    var rows = json.data || json.Stage_History || [];
-    var best = '';
-    rows.forEach(function (row) {
-      var stage = String(row.Stage || '');
-      var lowered = stage.trim().toLowerCase();
-      if (lowered !== String(stageName).trim().toLowerCase() && lowered !== 'tenant') return;
-      var when = String(row.Last_Modified_Time || row.Modified_Time || '');
-      if (when && (!best || when > best)) best = when;
+function coqlAll_(query) {
+  var rows = [];
+  var offset = 0;
+  for (var page = 0; page < 10; page++) {
+    var res = zohoFetch_('/crm/v6/coql', {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ select_query: query + ' limit ' + offset + ', 2000' })
     });
-    map[slice[idx]] = best;
-  });
-  if (!ok && missing === slice.length) {
-    props.setProperty('CHECKIN_STAGE_HISTORY', 'unavailable');
-    return null;
+    rows = rows.concat(res.data || []);
+    if (!res.info || !res.info.more_records) break;
+    offset += 2000;
   }
-  if (ok) props.setProperty('CHECKIN_STAGE_HISTORY', 'ok');
+  return rows;
+}
+
+/* Returns { dealId: latest date (ISO datetime) the Deal moved into the stage },
+   only for transitions on or after sinceIso (yyyy-mm-dd). */
+function tenantEnteredSince_(stageName, sinceIso) {
+  var safeStage = String(stageName || 'Tenant').replace(/'/g, "\\'");
+  var query = "select Potential_Name, Stage, Moved_To__s, Modified_Time from DealHistory" +
+    " where Moved_To__s = '" + safeStage + "'" +
+    " and Modified_Time >= '" + sinceIso + 'T00:00:00' + etOffset_() + "'" +
+    ' order by Modified_Time desc';
+  var rows = coqlAll_(query);
+  var map = {};
+  rows.forEach(function (row) {
+    var id = lookupId_(row.Potential_Name);
+    if (!id) return;
+    if (String(row.Moved_To__s || '').trim().toLowerCase() !== String(stageName).trim().toLowerCase()) return;
+    var when = String(row.Modified_Time || '');
+    if (!when) return;
+    if (!map[id] || when > map[id]) map[id] = when;
+  });
   return map;
 }
 
@@ -325,6 +320,7 @@ function hydrate_(rows) {
     if (!deal) return;
     if (!row.contactId) row.contactId = lookupId_(deal.Contact_Name);
     if (!row.name) row.name = lookupName_(deal.Contact_Name);
+    if (!row.name && deal.Deal_Name) row.name = String(deal.Deal_Name);
     if (!row.location) row.location = locationOf_(deal.Location);
     if (row.contactId && contactIds.indexOf(row.contactId) === -1) contactIds.push(row.contactId);
   });

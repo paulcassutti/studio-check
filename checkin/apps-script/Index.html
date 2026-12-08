@@ -673,6 +673,8 @@ var CheckinLogic = (function () {
   }
 
   function locationByCode(code) {
+    // The phone app sends { location: 'JAX' }; older callers send 'JAX'.
+    if (code && typeof code === 'object') code = code.location;
     var c = String(code || '').toUpperCase();
     return LOCATIONS[c] || null;
   }
@@ -923,6 +925,7 @@ var CheckinLogic = (function () {
         location: row.location || '',
         studio: row.studio == null ? '' : String(row.studio),
         moveInDate: '',
+        tenantEntered: '',
         eventId: '',
         source: '',
         proType: row.proType || ''
@@ -937,6 +940,7 @@ var CheckinLogic = (function () {
       if (!card.firstName && row.firstName) card.firstName = row.firstName;
       if (!card.lastName && row.lastName) card.lastName = row.lastName;
       if (!card.proType && row.proType) card.proType = row.proType;
+      if (!card.tenantEntered && row.tenantEntered) card.tenantEntered = row.tenantEntered;
     }
     (events || []).forEach(function (row) {
       if (row.dealId && done[String(row.dealId)]) return;
@@ -961,6 +965,8 @@ var CheckinLogic = (function () {
       card.id = card.dealId || card.eventId || key;
       return card;
     });
+    // A card with no Pro name (no Contact and no Deal name) is not shown.
+    cards = cards.filter(function (card) { return !!clean(card.name); });
     cards.sort(function (a, b) {
       if (a.moveInDate && b.moveInDate && a.moveInDate !== b.moveInDate) return a.moveInDate < b.moveInDate ? -1 : 1;
       if (a.moveInDate && !b.moveInDate) return -1;
@@ -978,9 +984,10 @@ var CheckinLogic = (function () {
     if (deal.done) return false;
     var days = withinDays || TENANT_WINDOW_DAYS;
     var since = addDaysIso(deal.today || todayIso(new Date()), -days);
-    if (deal.stageEntered) return isoDateOnly(deal.stageEntered) >= since;
-    if (deal.modified) return isoDateOnly(deal.modified) >= since;
-    return false;
+    // Only the date the Deal actually entered Tenant (Zoho stage history).
+    // Deal Modified_Time is never used: bulk edits touch old tenants.
+    if (!deal.stageEntered) return false;
+    return isoDateOnly(deal.stageEntered) >= since;
   }
 
   function rollupDetails(details, captions, edited) {
