@@ -6,11 +6,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Dashboard">
+  <meta name="apple-mobile-web-app-title" content="IMAGE Toolbox">
   <meta name="theme-color" content="#DD1D8A">
   <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex">
-  <title>Dashboard</title>
+  <title>IMAGE Toolbox</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -58,12 +58,12 @@
   </script>
 </head>
 <body>
-  <iframe id="app" title="IMAGE Studios tools dashboard" hidden></iframe>
+  <iframe id="app" title="IMAGE Toolbox" hidden></iframe>
   <div id="splash">
     <img src="icons/apple-touch-icon.png" alt="">
     <h1><span class="mark">IMAGE</span> Studios</h1>
-    <p id="status">Opening Dashboard…</p>
-    <a id="open" class="open" hidden>Open Dashboard</a>
+    <p id="status">Opening IMAGE Toolbox…</p>
+    <a id="open" class="open" hidden>Open IMAGE Toolbox</a>
   </div>
   <script>
     (function () {
@@ -100,7 +100,7 @@
       frame.src = url;
       window.setTimeout(function () {
         if (splash.hidden) return;
-        showOpen('If Dashboard does not appear, open it full screen.');
+        showOpen('If IMAGE Toolbox does not appear, open it full screen.');
       }, 4000);
     })();
   </script>

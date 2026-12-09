@@ -1,7 +1,7 @@
 {
-  "name": "Dashboard",
-  "short_name": "Dashboard",
-  "description": "IMAGE Studios dashboard",
+  "name": "IMAGE Toolbox",
+  "short_name": "IMAGE Toolbox",
+  "description": "IMAGE Studios IMAGE Toolbox app",
   "lang": "en",
   "start_url": "./",
   "scope": "./",
