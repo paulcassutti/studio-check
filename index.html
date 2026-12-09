@@ -136,6 +136,20 @@
         splash.hidden = true;
       });
 
+      // Opened from the IMAGE Toolbox (?from=toolbox): pass that on to the Apps Script app
+      // so it can show a "‹ Dashboard" button.
+      try {
+        if (new URLSearchParams(window.location.search).get('from') === 'toolbox' && url && url.indexOf('demo=1') === -1) {
+          url += (url.indexOf('?') === -1 ? '?' : '&') + 'from=toolbox';
+        }
+      } catch (err) {}
+      // "‹ Dashboard" button inside the app asks the shell to go back to the IMAGE Toolbox
+      // (Dashboard) page, so it stays inside this window (Dock app, Home Screen app, tab).
+      window.addEventListener('message', function (event) {
+        if (!trusted(event.origin)) return;
+        if (!event.data || event.data.type !== 'toolbox-back') return;
+        window.location.assign('https://paulcassutti.github.io/studio-check/tools/');
+      });
       frame.hidden = false;
       frame.src = url;
       window.setTimeout(function () {
