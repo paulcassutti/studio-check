@@ -10,7 +10,7 @@ Home screen, after GitHub Pages publishes this folder:
 
 `https://paulcassutti.github.io/studio-check/checkin/`
 
-Add that page to the iPhone home screen. The icon opens the Apps Script URL directly so the camera is not buried in a frame. In a normal browser tab the page shows the same splash as Stock Check, then the app.
+Add that page to the iPhone home screen. The icon stays on this page, including from the home screen, and loads the app in the frame. Opening the Apps Script URL itself shows Google's "This application was created by a Google Apps Script user" banner, which this page cannot close. A browser tab already used the frame. The home screen does too.
 
 ## What a submit does
 
@@ -162,7 +162,7 @@ From the editor, `checkinDoctor()` logs which properties are set and, when Zoho 
 
 - Upcoming cards, then **JAX** and **STJ**. An empty week says none are coming up and offers **Start one manually**.
 - Each checklist row has large **No Issues / Issues / N/A** buttons and a progress count. **Issues** outlines the photo button.
-- Photos use the in-app camera when the phone allows it, and a library/camera file picker when the Apps Script frame blocks `getUserMedia`. They are resized to 1600px JPEG on the phone, uploaded with retries, and show Waiting / Uploading / Saved / Retry.
+- Photos: Google's sandbox frame does not delegate the camera, so `getUserMedia` does not start the in-app preview. Library, and the shutter when that preview is empty, open a file input (`accept="image/*"` `capture="environment"`) so the phone camera or library still takes the picture. Leave that input in place. Photos are resized to 1600px JPEG on the phone, uploaded with retries, and show Waiting / Uploading / Saved / Retry.
 - Two signature pads on the same phone. A draft is stored in the phone so a refresh keeps the walk.
 - **Preview PDF** shows the checklist before or after submit. The file Elizabeth keeps is the PDF in the Pro's Drive folder.
 

@@ -51,11 +51,12 @@
         return url + (url.indexOf('?') === -1 ? '?' : '&') + 'app=checkin';
       }
       var url = checkinUrl(base);
-      var standalone = window.navigator.standalone === true ||
-        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-      // Home Screen launches open the Apps Script URL itself so the camera
-      // isn't stuck inside a nested iframe. A normal browser tab uses the frame.
-      if (base && standalone) window.location.replace(url);
+      // Stay on this GitHub Pages URL for browser tabs and Home Screen
+      // launches. A top-level script.google.com page shows Google's
+      // "This application was created by a Google Apps Script user" banner
+      // above the app, and this page cannot dismiss it. The app loads in
+      // the iframe below. Google's sandbox frame does not pass the camera
+      // through, so photos use the Library / phone camera file input.
       window.__checkinUrl = url;
       window.__checkinDemo = !base;
     })();
