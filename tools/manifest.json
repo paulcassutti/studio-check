@@ -4,7 +4,7 @@
   "description": "IMAGE Studios IMAGE Toolbox app",
   "lang": "en",
   "start_url": "./",
-  "scope": "./",
+  "scope": "/studio-check/",
   "display": "standalone",
   "background_color": "#FFFFFF",
   "theme_color": "#DD1D8A",

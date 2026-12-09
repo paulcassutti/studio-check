@@ -11,7 +11,7 @@
   <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex">
   <title>IMAGE Toolbox</title>
-  <link rel="manifest" href="manifest.json?v=wrench">
+  <link rel="manifest" href="manifest.json?v=scope">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/wrench-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/wrench-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icons/wrench-512.png">
@@ -95,6 +95,18 @@
         // ready message comes from a descendant of #app, not #app itself.
         // The trusted() origin check above is what guards this listener.
         splash.hidden = true;
+      });
+      // The Apps Script app (inside Google's sandboxed frames) asks the shell to open
+      // another IMAGE Studios home-screen app. The shell navigates itself, so the
+      // link opens in this same window (browser tab, iPhone Home Screen app, Mac Dock app).
+      window.addEventListener('message', function (event) {
+        if (!trusted(event.origin)) return;
+        if (!event.data || event.data.type !== 'tools-open' || typeof event.data.url !== 'string') return;
+        var target;
+        try { target = new URL(event.data.url, window.location.href); } catch (err) { return; }
+        if (target.origin !== 'https://paulcassutti.github.io') return;
+        if (target.pathname.indexOf('/studio-check/') !== 0) return;
+        window.location.assign(target.href);
       });
       frame.hidden = false;
       frame.src = url;
