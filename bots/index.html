@@ -35,69 +35,115 @@
     .open {
       display: flex; align-items: center; justify-content: center;
       width: min(100%, 420px); min-height: 64px; margin-top: 8px; padding: 0 18px;
-      border-radius: 14px; background: #DD1D8A; color: #fff; font-size: 20px; font-weight: 700; text-decoration: none;
+      border: 0; border-radius: 14px; background: #DD1D8A; color: #fff; font-size: 20px; font-weight: 700;
+      text-decoration: none; cursor: pointer; font-family: inherit;
     }
+    /* Same-origin (srcdoc) frame holding the one-pager. It scrolls on its own. */
     #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
   </style>
   <script src="../tools/config.js"></script>
-  <script>
-    (function () {
-      // Same Apps Script web app as the Toolbox, ?app=bots. It reads the one-pager from Drive
-      // on every load, so this page always shows the latest version.
-      var base = window.TOOLS_EXEC_URL || '';
-      window.__botsUrl = !base ? '' : (/[?&]app=bots(?:&|$)/.test(base) ? base : base + (base.indexOf('?') === -1 ? '?' : '&') + 'app=bots');
-    })();
-  </script>
 </head>
 <body>
-  <iframe id="app" title="IMAGE bots at a glance" hidden></iframe>
+  <iframe id="app" title="IMAGE bots at a glance" allow="clipboard-write" hidden></iframe>
   <div id="splash">
     <img src="../tools/icons/wrench-180.png" alt="">
     <h1><span class="mark">IMAGE</span> Studios</h1>
     <p id="status">Opening IMAGE bots…</p>
-    <a id="open" class="open" hidden>Open IMAGE bots</a>
+    <button id="open" type="button" class="open" hidden>Try again</button>
+    <a id="dash" class="open" href="https://paulcassutti.github.io/studio-check/tools/" hidden style="background:#fff;color:#DD1D8A;border:2px solid #DD1D8A">‹ Dashboard</a>
   </div>
   <script>
     (function () {
-      var url = window.__botsUrl || '';
+      // The one-pager is read live from Drive by the Toolbox Apps Script and handed to this page
+      // as JSONP (?app=bots&format=jsonp). It is then shown in a same-origin srcdoc frame, so
+      // nothing here depends on the viewer's Google sign-in or on Apps Script / Drive iframes,
+      // which fail in Chrome when several Google accounts are signed in.
+      var base = window.TOOLS_EXEC_URL || '';
+      var DASH = 'https://paulcassutti.github.io/studio-check/tools/';
       var splash = document.getElementById('splash');
       var status = document.getElementById('status');
       var open = document.getElementById('open');
+      var dash = document.getElementById('dash');
       var frame = document.getElementById('app');
+      var tries = 0;
+      var current = null;
 
-      function showOpen(message) {
+      function showProblem(message) {
+        splash.hidden = false;
         status.textContent = message;
-        if (!url) return;
         open.hidden = false;
-        open.href = url;
+        dash.hidden = false;
       }
-      if (!url) {
-        showOpen('The Apps Script /exec URL is missing from tools/config.js.');
-        return;
+
+      function cleanup() {
+        if (!current) return;
+        clearTimeout(current.timer);
+        if (current.script && current.script.parentNode) current.script.parentNode.removeChild(current.script);
+        try { delete window[current.cb]; } catch (err) { window[current.cb] = undefined; }
+        current = null;
       }
-      function trusted(origin) {
-        var host;
-        try { host = new URL(origin).hostname; } catch (err) { return false; }
-        return host === 'script.google.com' || host === 'script.googleusercontent.com' || /(^|[.-])script\.googleusercontent\.com$/.test(host);
+
+      function show(html) {
+        frame.onload = function () {
+          // Loaded: hide the splash and let the frame scroll.
+          splash.hidden = true;
+        };
+        frame.hidden = false;
+        frame.srcdoc = html;
       }
+
+      function load() {
+        cleanup();
+        tries++;
+        if (!base) {
+          showProblem('The Apps Script /exec URL is missing from tools/config.js.');
+          open.hidden = true;
+          return;
+        }
+        splash.hidden = false;
+        status.textContent = tries > 1 ? 'Trying again…' : 'Opening IMAGE bots…';
+        open.hidden = true;
+        dash.hidden = true;
+        var cb = '__imageBotsJsonp' + Date.now() + '_' + tries;
+        var sep = base.indexOf('?') === -1 ? '?' : '&';
+        var url = base + sep + 'app=bots&format=jsonp&callback=' + cb + '&_=' + Date.now();
+        var job = { cb: cb, script: null, timer: null };
+        current = job;
+        window[cb] = function (data) {
+          if (current !== job) return;
+          cleanup();
+          if (data && typeof data.html === 'string' && data.html) show(data.html);
+          else showProblem('The IMAGE bots one-pager could not be loaded.');
+        };
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = url;
+        s.onerror = function () {
+          if (current !== job) return;
+          cleanup();
+          showProblem('The IMAGE bots one-pager could not be loaded. Check your connection and try again.');
+        };
+        job.script = s;
+        job.timer = setTimeout(function () {
+          if (current !== job) return;
+          cleanup();
+          showProblem('The IMAGE bots one-pager is taking too long to load.');
+        }, 25000);
+        document.head.appendChild(s);
+      }
+
+      open.addEventListener('click', function () { load(); });
+
+      // Messages from the one-pager inside the srcdoc frame (same origin as this page).
       window.addEventListener('message', function (event) {
-        if (!trusted(event.origin)) return;
-        if (!event.data || event.data.type !== 'bots-ready') return;
-        splash.hidden = true;
+        if (event.origin !== window.location.origin) return;
+        if (!event.data) return;
+        // "‹ Dashboard" inside the page: go back to the IMAGE Toolbox in this same window
+        // (Dock app, Home Screen app, tab).
+        if (event.data.type === 'toolbox-back') window.location.assign(DASH);
       });
-      // "‹ Dashboard" inside the page asks this shell to go back to the IMAGE Toolbox,
-      // so it stays in this window (Dock app, Home Screen app, tab).
-      window.addEventListener('message', function (event) {
-        if (!trusted(event.origin)) return;
-        if (!event.data || event.data.type !== 'toolbox-back') return;
-        window.location.assign('https://paulcassutti.github.io/studio-check/tools/');
-      });
-      frame.hidden = false;
-      frame.src = url;
-      window.setTimeout(function () {
-        if (splash.hidden) return;
-        showOpen('If the one-pager does not appear, open it full screen.');
-      }, 6000);
+
+      load();
     })();
   </script>
 </body>
