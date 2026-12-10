@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="IMAGE bots">
+  <meta name="theme-color" content="#DD1D8A">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex">
+  <title>IMAGE bots at a glance</title>
+  <link rel="apple-touch-icon" sizes="180x180" href="../tools/icons/wrench-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="../tools/icons/wrench-192.png">
+  <style>
+    :root { color-scheme: light; }
+    [hidden] { display: none !important; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #fff; color: #010101; }
+    body {
+      min-height: 100dvh;
+      font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    #splash {
+      position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px;
+      padding: 24px 24px calc(24px + env(safe-area-inset-bottom));
+      text-align: center; background: #fff;
+    }
+    #splash img { width: 120px; height: 120px; border-radius: 28px; }
+    h1 { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.04em; }
+    .mark { color: #ED3A97; }
+    p { margin: 0; font-size: 17px; line-height: 1.4; font-weight: 600; }
+    .open {
+      display: flex; align-items: center; justify-content: center;
+      width: min(100%, 420px); min-height: 64px; margin-top: 8px; padding: 0 18px;
+      border-radius: 14px; background: #DD1D8A; color: #fff; font-size: 20px; font-weight: 700; text-decoration: none;
+    }
+    #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  </style>
+  <script src="../tools/config.js"></script>
+  <script>
+    (function () {
+      // Same Apps Script web app as the Toolbox, ?app=bots. It reads the one-pager from Drive
+      // on every load, so this page always shows the latest version.
+      var base = window.TOOLS_EXEC_URL || '';
+      window.__botsUrl = !base ? '' : (/[?&]app=bots(?:&|$)/.test(base) ? base : base + (base.indexOf('?') === -1 ? '?' : '&') + 'app=bots');
+    })();
+  </script>
+</head>
+<body>
+  <iframe id="app" title="IMAGE bots at a glance" hidden></iframe>
+  <div id="splash">
+    <img src="../tools/icons/wrench-180.png" alt="">
+    <h1><span class="mark">IMAGE</span> Studios</h1>
+    <p id="status">Opening IMAGE bots…</p>
+    <a id="open" class="open" hidden>Open IMAGE bots</a>
+  </div>
+  <script>
+    (function () {
+      var url = window.__botsUrl || '';
+      var splash = document.getElementById('splash');
+      var status = document.getElementById('status');
+      var open = document.getElementById('open');
+      var frame = document.getElementById('app');
+
+      function showOpen(message) {
+        status.textContent = message;
+        if (!url) return;
+        open.hidden = false;
+        open.href = url;
+      }
+      if (!url) {
+        showOpen('The Apps Script /exec URL is missing from tools/config.js.');
+        return;
+      }
+      function trusted(origin) {
+        var host;
+        try { host = new URL(origin).hostname; } catch (err) { return false; }
+        return host === 'script.google.com' || host === 'script.googleusercontent.com' || /(^|[.-])script\.googleusercontent\.com$/.test(host);
+      }
+      window.addEventListener('message', function (event) {
+        if (!trusted(event.origin)) return;
+        if (!event.data || event.data.type !== 'bots-ready') return;
+        splash.hidden = true;
+      });
+      // "‹ Dashboard" inside the page asks this shell to go back to the IMAGE Toolbox,
+      // so it stays in this window (Dock app, Home Screen app, tab).
+      window.addEventListener('message', function (event) {
+        if (!trusted(event.origin)) return;
+        if (!event.data || event.data.type !== 'toolbox-back') return;
+        window.location.assign('https://paulcassutti.github.io/studio-check/tools/');
+      });
+      frame.hidden = false;
+      frame.src = url;
+      window.setTimeout(function () {
+        if (splash.hidden) return;
+        showOpen('If the one-pager does not appear, open it full screen.');
+      }, 6000);
+    })();
+  </script>
+</body>
+</html>
