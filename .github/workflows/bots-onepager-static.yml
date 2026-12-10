@@ -1,0 +1,56 @@
+# Copies the IMAGE bots one-pager (served by the Toolbox Apps Script as a JSONP feed, read live
+# from the Drive file that AdminO rewrites every evening) into static same-origin files on
+# GitHub Pages: bots/onepager.json (full page) and bots/onepager-embed.json (dashboard preview).
+# The bots page and the dashboard preview read these first, so they no longer depend on the
+# viewer's browser being able to reach script.google.com. Commits only when the content changed.
+name: Refresh IMAGE bots static one-pager
+
+on:
+  schedule:
+    - cron: '7 * * * *'   # hourly (GitHub may delay scheduled runs a little)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bots-onepager-static
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the one-pager feed (full and embed)
+        env:
+          FEED: https://script.google.com/macros/s/AKfycbyqWNBsjE-nHOaouHp3-BMtLWITsDF1HHEVc0ikqx9ettOhYk3dc0BMJS57QdsrE-yQFg/exec
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/feed
+          for v in full embed; do
+            extra=''; [ "$v" = embed ] && extra='&embed=1'
+            ok=0
+            for attempt in 1 2 3; do
+              if curl -sSL --max-time 90 -o "/tmp/feed/$v.js" "$FEED?app=bots&format=jsonp$extra&callback=cb"; then
+                if node scripts/bots-jsonp-to-json.mjs "/tmp/feed/$v.js" "/tmp/feed/$v.json"; then ok=1; break; fi
+              fi
+              sleep 10
+            done
+            if [ "$ok" != 1 ]; then echo "::error::Could not get a good $v one-pager from the feed; keeping the committed copy."; exit 1; fi
+          done
+      - name: Commit when the content changed
+        run: |
+          set -euo pipefail
+          changed=0
+          for pair in "full:bots/onepager.json" "embed:bots/onepager-embed.json"; do
+            src="/tmp/feed/${pair%%:*}.json"; dst="${pair##*:}"
+            if [ -f "$dst" ] && cmp -s "$src" "$dst"; then echo "$dst unchanged"; continue; fi
+            cp "$src" "$dst"; changed=1; echo "$dst updated"
+          done
+          if [ "$changed" = 0 ]; then echo "No changes."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bots/onepager.json bots/onepager-embed.json
+          git commit -m "Refresh IMAGE bots static one-pager from the Apps Script feed"
+          git push

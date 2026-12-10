@@ -54,10 +54,12 @@
   </div>
   <script>
     (function () {
-      // The one-pager is read live from Drive by the Toolbox Apps Script and handed to this page
-      // as JSONP (?app=bots&format=jsonp). It is then shown in a same-origin srcdoc frame, so
-      // nothing here depends on the viewer's Google sign-in or on Apps Script / Drive iframes,
-      // which fail in Chrome when several Google accounts are signed in.
+      // The one-pager is read live from Drive by the Toolbox Apps Script. A GitHub Actions workflow
+      // ("Refresh IMAGE bots static one-pager", hourly) copies it into the same-origin static file
+      // bots/onepager.json. This page loads that file first, so it works even when the viewer's
+      // browser cannot reach script.google.com (for example a Chrome profile signed into several
+      // Google accounts). Only if the static file fails does it fall back to the Apps Script JSONP
+      // feed (?app=bots&format=jsonp). Either way the HTML goes into a same-origin srcdoc frame.
       var base = window.TOOLS_EXEC_URL || '';
       var DASH = 'https://paulcassutti.github.io/studio-check/tools/';
       var splash = document.getElementById('splash');
@@ -92,18 +94,50 @@
         frame.srcdoc = html;
       }
 
+      var STATIC_URL = 'onepager.json';
+
+      // Same-origin static copy. Resolves with the HTML, or rejects so the JSONP fallback runs.
+      function loadStatic() {
+        if (!window.fetch) return Promise.reject(new Error('no fetch'));
+        var ctrl = window.AbortController ? new AbortController() : null;
+        var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
+        return fetch(STATIC_URL, { cache: 'no-cache', credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+          .then(function (res) {
+            if (!res.ok) throw new Error('static ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            if (data && typeof data.html === 'string' && data.html) return data.html;
+            throw new Error('static empty');
+          })
+          .then(function (html) { clearTimeout(timer); return html; },
+                function (err) { clearTimeout(timer); throw err; });
+      }
+
       function load() {
         cleanup();
         tries++;
+        splash.hidden = false;
+        status.textContent = tries > 1 ? 'Trying again…' : 'Opening IMAGE bots…';
+        open.hidden = true;
+        dash.hidden = true;
+        var attempt = tries;
+        loadStatic().then(function (html) {
+          if (attempt !== tries) return;
+          show(html);
+        }, function () {
+          if (attempt !== tries) return;
+          loadJsonp();
+        });
+      }
+
+      function loadJsonp() {
+        cleanup();
         if (!base) {
           showProblem('The Apps Script /exec URL is missing from tools/config.js.');
           open.hidden = true;
           return;
         }
-        splash.hidden = false;
-        status.textContent = tries > 1 ? 'Trying again…' : 'Opening IMAGE bots…';
-        open.hidden = true;
-        dash.hidden = true;
         var cb = '__imageBotsJsonp' + Date.now() + '_' + tries;
         var sep = base.indexOf('?') === -1 ? '?' : '&';
         var url = base + sep + 'app=bots&format=jsonp&callback=' + cb + '&_=' + Date.now();
