@@ -6,11 +6,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="IMAGE bots">
+  <meta name="apple-mobile-web-app-title" content="Bot Chart">
   <meta name="theme-color" content="#DD1D8A">
   <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex">
-  <title>IMAGE bots at a glance</title>
+  <title>IMAGE Studios Bot Chart</title>
   <link rel="apple-touch-icon" sizes="180x180" href="../tools/icons/wrench-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="../tools/icons/wrench-192.png">
   <style>
@@ -44,18 +44,18 @@
   <script src="../tools/config.js"></script>
 </head>
 <body>
-  <iframe id="app" title="IMAGE bots at a glance" allow="clipboard-write" hidden></iframe>
+  <iframe id="app" title="IMAGE Studios Bot Chart" allow="clipboard-write" hidden></iframe>
   <div id="splash">
     <img src="../tools/icons/wrench-180.png" alt="">
     <h1><span class="mark">IMAGE</span> Studios</h1>
-    <p id="status">Opening IMAGE bots…</p>
+    <p id="status">Opening Bot Chart…</p>
     <button id="open" type="button" class="open" hidden>Try again</button>
     <a id="dash" class="open" href="https://paulcassutti.github.io/studio-check/tools/" hidden style="background:#fff;color:#DD1D8A;border:2px solid #DD1D8A">‹ Dashboard</a>
   </div>
   <script>
     (function () {
       // The one-pager is read live from Drive by the Toolbox Apps Script. A GitHub Actions workflow
-      // ("Refresh IMAGE bots static one-pager", hourly) copies it into the same-origin static file
+      // ("Refresh IMAGE bots static one-pager", daily 1930 ET) copies it into the same-origin static file
       // bots/onepager.json. This page loads that file first, so it works even when the viewer's
       // browser cannot reach script.google.com (for example a Chrome profile signed into several
       // Google accounts). Only if the static file fails does it fall back to the Apps Script JSONP
@@ -118,7 +118,7 @@
         cleanup();
         tries++;
         splash.hidden = false;
-        status.textContent = tries > 1 ? 'Trying again…' : 'Opening IMAGE bots…';
+        status.textContent = tries > 1 ? 'Trying again…' : 'Opening Bot Chart…';
         open.hidden = true;
         dash.hidden = true;
         var attempt = tries;
@@ -147,7 +147,7 @@
           if (current !== job) return;
           cleanup();
           if (data && typeof data.html === 'string' && data.html) show(data.html);
-          else showProblem('The IMAGE bots one-pager could not be loaded.');
+          else showProblem('The Bot Chart could not be loaded.');
         };
         var s = document.createElement('script');
         s.async = true;
@@ -155,13 +155,13 @@
         s.onerror = function () {
           if (current !== job) return;
           cleanup();
-          showProblem('The IMAGE bots one-pager could not be loaded. Check your connection and try again.');
+          showProblem('The Bot Chart could not be loaded. Check your connection and try again.');
         };
         job.script = s;
         job.timer = setTimeout(function () {
           if (current !== job) return;
           cleanup();
-          showProblem('The IMAGE bots one-pager is taking too long to load.');
+          showProblem('The Bot Chart is taking too long to load.');
         }, 25000);
         document.head.appendChild(s);
       }
