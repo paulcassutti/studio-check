@@ -120,6 +120,26 @@
         try { t = new URL(u); } catch (err) { return; }
         if (t.protocol === 'https:' && t.hostname === 'my.quo.com') window.open(t.href, '_blank', 'noopener');
       });
+      // The Toolbox page tells this shell when Phone view / Desktop view is switched, so the choice is remembered
+      // here (this window's own storage) and passed on the next time any IMAGE app opens.
+      window.addEventListener('message', function (event) {
+        if (!trusted(event.origin)) return;
+        if (!event.data || event.data.type !== 'tools-view') return;
+        if (event.data.view !== 'phone' && event.data.view !== 'desktop') return;
+        try { window.localStorage.setItem('imageToolboxView', event.data.view); } catch (err) {}
+      });
+      // Phone view / Desktop view (2026-12-11): the choice is remembered on this device (localStorage key
+      // imageToolboxView) and passed to the Apps Script app as view=phone|desktop. ?view=phone or ?view=desktop on
+      // this page's address sets it. The app ignores it on real phones.
+      try {
+        var viewQ = new URLSearchParams(window.location.search).get('view');
+        if (viewQ === 'phone' || viewQ === 'desktop') { try { window.localStorage.setItem('imageToolboxView', viewQ); } catch (err2) {} }
+        var viewPref = null;
+        try { viewPref = window.localStorage.getItem('imageToolboxView'); } catch (err3) {}
+        if ((viewPref === 'phone' || viewPref === 'desktop') && url && url.indexOf('demo=1') === -1) {
+          url += (url.indexOf('?') === -1 ? '?' : '&') + 'view=' + viewPref;
+        }
+      } catch (err) {}
       frame.hidden = false;
       frame.src = url;
       window.setTimeout(function () {

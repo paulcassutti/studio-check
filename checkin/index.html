@@ -117,6 +117,18 @@
         if (!event.data || event.data.type !== 'toolbox-back') return;
         window.location.assign('https://paulcassutti.github.io/studio-check/tools/');
       });
+      // Phone view / Desktop view (2026-12-11): the choice is remembered on this device (localStorage key
+      // imageToolboxView) and passed to the Apps Script app as view=phone|desktop. ?view=phone or ?view=desktop on
+      // this page's address sets it. The app ignores it on real phones.
+      try {
+        var viewQ = new URLSearchParams(window.location.search).get('view');
+        if (viewQ === 'phone' || viewQ === 'desktop') { try { window.localStorage.setItem('imageToolboxView', viewQ); } catch (err2) {} }
+        var viewPref = null;
+        try { viewPref = window.localStorage.getItem('imageToolboxView'); } catch (err3) {}
+        if ((viewPref === 'phone' || viewPref === 'desktop') && url && url.indexOf('demo=1') === -1) {
+          url += (url.indexOf('?') === -1 ? '?' : '&') + 'view=' + viewPref;
+        }
+      } catch (err) {}
       frame.hidden = false;
       frame.src = url;
       window.setTimeout(function () {
