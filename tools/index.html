@@ -108,6 +108,18 @@
         if (target.pathname.indexOf('/studio-check/') !== 0) return;
         window.location.assign(target.href);
       });
+      // LEADS "Copy text & open Quo" on a phone: open the Quo app's message link from the top window
+      // (only Quo's own openphone://message links or my.quo.com pages are accepted). Quo opens with the
+      // text typed in; nothing is sent until the user presses Send in Quo.
+      window.addEventListener('message', function (event) {
+        if (!trusted(event.origin)) return;
+        if (!event.data || event.data.type !== 'tools-quo' || typeof event.data.url !== 'string') return;
+        var u = event.data.url;
+        if (u.indexOf('openphone://message') === 0) { window.location.href = u; return; }
+        var t;
+        try { t = new URL(u); } catch (err) { return; }
+        if (t.protocol === 'https:' && t.hostname === 'my.quo.com') window.open(t.href, '_blank', 'noopener');
+      });
       frame.hidden = false;
       frame.src = url;
       window.setTimeout(function () {
