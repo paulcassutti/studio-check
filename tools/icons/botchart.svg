@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- IMAGE Bot Chart home-screen icon (Paul picked the outline robot face, 2026-12-12). White field, IMAGE pink #DD1D8A, same inset rounded border as the other app icons (x54 y54 404x404 rx92 stroke 28). No text. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#FFFFFF"/>
+  <rect x="54" y="54" width="404" height="404" rx="92" fill="none" stroke="#DD1D8A" stroke-width="28"/>
+  <g transform="translate(256 262) scale(15.5) translate(-12 -12)" fill="none" stroke="#DD1D8A" stroke-width="1.806451612903226" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="2.9" r="1.7"/>
+  <path d="M12 4.6V7"/>
+  <rect x="1.6" y="10.4" width="2.6" height="5.6" rx="1"/>
+  <rect x="19.8" y="10.4" width="2.6" height="5.6" rx="1"/>
+  <rect x="4.2" y="7" width="15.6" height="12.4" rx="3.4"/>
+  <circle cx="9.1" cy="11.3" r="1.35"/>
+  <circle cx="14.9" cy="11.3" r="1.35"/>
+  <path d="M9.3 15.1c.7 1.1 1.6 1.6 2.7 1.6s2-.5 2.7-1.6"/>
+  </g>
+</svg>
